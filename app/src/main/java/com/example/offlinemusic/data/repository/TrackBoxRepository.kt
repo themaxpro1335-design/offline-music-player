@@ -78,7 +78,7 @@ class TrackBoxRepository(context: Context) {
             require(password.length >= 8) { "Пароль должен содержать минимум 8 символов" }
             val remote = withContext(Dispatchers.IO) { cloud.register(name, login, password) }
             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-            val localId = accounts.insert(ArtistAccountEntity(
+            val localId = accounts.findByNickname(remote.nickname)?.artistId ?: accounts.insert(ArtistAccountEntity(
                 performerName = remote.performerName, nickname = remote.nickname,
                 passwordHash = passwordHash(SecureRandom().nextLong().toString(), salt), passwordSalt = salt.toHex()
             ))
