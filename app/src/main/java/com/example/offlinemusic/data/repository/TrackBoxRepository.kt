@@ -6,6 +6,13 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.room.withTransaction
 import com.example.offlinemusic.data.local.TrackBoxDatabase
+import com.example.offlinemusic.data.cloud.TrackBoxCloudApi
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import java.io.File
 import com.example.offlinemusic.data.local.entity.AlbumEntity
 import com.example.offlinemusic.data.local.entity.ArtistAccountEntity
 import com.example.offlinemusic.data.local.entity.PlaylistEntity
@@ -53,6 +60,7 @@ class TrackBoxRepository(context: Context) {
     private val playlistSongs = database.playlistSongDao()
     private val sessionStore = SessionStore(context.applicationContext)
     private val storage = LocalMediaStorage(context)
+    private val cloud = TrackBoxCloudApi()
 
     val session = sessionStore.session
     val allSongs: Flow<List<SongEntity>> = songs.observeAll()
@@ -67,30 +75,28 @@ class TrackBoxRepository(context: Context) {
             val login = nickname.trim()
             require(name.isNotEmpty()) { "Укажи имя исполнителя или название группы" }
             require(login.length >= 3) { "Псевдоним должен содержать минимум 3 символа" }
-            require(password.length >= 6) { "Пароль должен содержать минимум 6 символов" }
-            check(accounts.findByNickname(login) == null) { "Такой псевдоним уже занят" }
-
+            require(password.length >= 8) { "Пароль должен содержать минимум 8 символов" }
+            val remote = withContext(Dispatchers.IO) { cloud.register(name, login, password) }
             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-            val accountId = accounts.insert(
-                ArtistAccountEntity(
-                    performerName = name,
-                    nickname = login,
-                    passwordHash = passwordHash(password, salt),
-                    passwordSalt = salt.toHex()
-                )
-            )
-            sessionStore.saveSession(accountId, login)
-            accountId
+            val localId = accounts.insert(ArtistAccountEntity(
+                performerName = remote.performerName, nickname = remote.nickname,
+                passwordHash = passwordHash(SecureRandom().nextLong().toString(), salt), passwordSalt = salt.toHex()
+            ))
+            sessionStore.saveSession(localId, remote.nickname, remote.id, remote.session)
+            localId
         }
 
     suspend fun login(nickname: String, password: String): Result<Long> = runCatching {
-        val account = accounts.findByNickname(nickname.trim())
-            ?: error("Неверный псевдоним или пароль")
-        val actual = passwordHash(password, account.passwordSalt.hexToBytes()).hexToBytes()
-        check(MessageDigest.isEqual(actual, account.passwordHash.hexToBytes())) {
-            "Неверный псевдоним или пароль"
+        val remote = withContext(Dispatchers.IO) { cloud.login(nickname.trim(), password) }
+        val account = accounts.findByNickname(remote.nickname) ?: run {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val id = accounts.insert(ArtistAccountEntity(
+                performerName = remote.performerName, nickname = remote.nickname,
+                passwordHash = passwordHash(SecureRandom().nextLong().toString(), salt), passwordSalt = salt.toHex()
+            ))
+            accounts.findById(id) ?: error("Не удалось создать локальный профиль")
         }
-        sessionStore.saveSession(account.artistId, account.nickname)
+        sessionStore.saveSession(account.artistId, remote.nickname, remote.id, remote.session)
         account.artistId
     }
 
@@ -171,6 +177,14 @@ class TrackBoxRepository(context: Context) {
             val account = accounts.findById(ownerArtistId) ?: error("Аккаунт не найден")
             audioPath = storage.copyAudio(draft.audioUri)
             coverPath = draft.coverUri?.let(storage::copyCover)
+            val cloudSession = sessionStore.session.first()
+            val token = cloudSession.cloudToken ?: error("Войди в облачный аккаунт заново")
+            val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(audioPath!!), "audio/*", token) }
+            val remoteCover = if (coverPath != null) withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath!!), "image/*", token) } else null
+            withContext(Dispatchers.IO) {
+                cloud.publishSong(draft.title.trim(), draft.lyrics, draft.isCoverOrReupload, draft.originalAuthorName,
+                    remoteAudio, remoteCover, token)
+            }
             songs.insert(
                 SongEntity(
                     ownerArtistId = ownerArtistId,
@@ -201,6 +215,16 @@ class TrackBoxRepository(context: Context) {
             val account = accounts.findById(ownerArtistId) ?: error("Аккаунт не найден")
             val artist = draft.artistName.trim().ifEmpty { account.performerName }
             val coverPath = draft.coverUri?.let { storage.copyCover(it).also(copiedFiles::add) }
+            val cloudSession = sessionStore.session.first()
+            val token = cloudSession.cloudToken ?: error("Войди в облачный аккаунт заново")
+            val remoteCover = if (coverPath != null) withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath), "image/*", token) } else null
+            val remoteTracks = JSONArray()
+            for (track in draft.tracks) {
+                val localFile = storage.copyAudio(track.audioUri).also(copiedFiles::add)
+                val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(localFile), "audio/*", token) }
+                remoteTracks.put(JSONObject().put("title", track.title).put("lyrics", track.lyrics).put("audioPath", remoteAudio))
+            }
+            withContext(Dispatchers.IO) { cloud.publishAlbum(draft.title.trim(), remoteCover, remoteTracks, token) }
 
             database.withTransaction {
                 val albumId = albums.insert(
