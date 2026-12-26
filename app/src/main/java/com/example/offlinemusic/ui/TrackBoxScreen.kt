@@ -154,10 +154,13 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                     song = selectedSong!!,
                     playing = playbackState.isPlaying,
                     progress = if (playbackState.durationMs > 0L) (playbackState.positionMs.toFloat() / playbackState.durationMs).coerceIn(0f, 1f) else 0f,
-                    onOpen = { fullPlayer = true },
-                    onPlay = vm::togglePlayback,
-                    onPrevious = vm::previousTrack,
-                    onNext = vm::nextTrack
+                    positionMs = playbackState.positionMs, durationMs = playbackState.durationMs,
+                    shuffled = playbackState.shuffle, repeating = playbackState.repeat,
+                    favorite = favorites.any { it.songId == selectedSong!!.songId },
+                    onOpen = { fullPlayer = true }, onPlay = vm::togglePlayback,
+                    onPrevious = vm::previousTrack, onNext = vm::nextTrack,
+                    onShuffle = { vm.setShuffle(!playbackState.shuffle) }, onRepeat = { vm.setRepeat(!playbackState.repeat) },
+                    onFavorite = { vm.toggleFavorite(selectedSong!!) }, onSeek = vm::seekTo
                 )
                 BottomNavigation(tab) { tab = it }
             }
@@ -318,15 +321,45 @@ private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onF
 }
 
 @Composable
-private fun MiniPlayer(song:SongEntity,playing:Boolean,onOpen:()->Unit,onPlay:()->Unit,onPrevious:()->Unit,onNext:()->Unit,progress:Float) {
- Surface(Modifier.fillMaxWidth().padding(bottom=7.dp).clickable(onClick=onOpen),color=Color(0xF817171B),shape=RoundedCornerShape(20.dp),border=androidx.compose.foundation.BorderStroke(1.dp,GoldLine),shadowElevation=9.dp){
-  Column(Modifier.padding(horizontal=12.dp,vertical=9.dp)){
-   Row(verticalAlignment=Alignment.CenterVertically){if(song.coverPath!=null)AsyncImage(File(song.coverPath),null,Modifier.size(42.dp).clip(RoundedCornerShape(9.dp))) else Icon(Icons.Default.MusicNote,null,tint=Ice);Column(Modifier.weight(1f).padding(horizontal=9.dp)){Text(song.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp,maxLines=1);Text(song.artistName,color=Muted,fontSize=10.sp,maxLines=1)};Icon(Icons.Default.FavoriteBorder,null,tint=Ice);IconButton(onClick=onOpen){Icon(Icons.Default.MoreVert,null,tint=Muted)}}
-   LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),color=Ice,trackColor=Color(0xFF49433A))
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("0:00",color=Muted,fontSize=9.sp);Text(" ",color=Muted,fontSize=9.sp)}
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){IconButton(onClick={}){Icon(Icons.Default.Shuffle,null,tint=Muted)};IconButton(onClick=onPrevious){Icon(Icons.Default.SkipPrevious,null,tint=Color.White)};FilledIconButton(onClick=onPlay,modifier=Modifier.size(47.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Ice,contentColor=Color.Black)){Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null)};IconButton(onClick=onNext){Icon(Icons.Default.SkipNext,null,tint=Color.White)};IconButton(onClick={}){Icon(Icons.Default.Repeat,null,tint=Muted)}}
-  }
- }
+private fun MiniPlayer(
+    song: SongEntity, playing: Boolean, onOpen: () -> Unit, onPlay: () -> Unit,
+    onPrevious: () -> Unit, onNext: () -> Unit, progress: Float,
+    positionMs: Long, durationMs: Long, shuffled: Boolean, repeating: Boolean,
+    favorite: Boolean, onShuffle: () -> Unit, onRepeat: () -> Unit,
+    onFavorite: () -> Unit, onSeek: (Long) -> Unit
+) {
+    Surface(Modifier.fillMaxWidth().padding(bottom = 7.dp).clickable(onClick = onOpen),
+        color = Color(0xF817171B), shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), shadowElevation = 9.dp) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (song.coverPath != null) AsyncImage(File(song.coverPath), null, Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)))
+                else Box(Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF302817)), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice) }
+                Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                    Text(song.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                    Text(song.artistName, color = Muted, fontSize = 10.sp, maxLines = 1)
+                }
+                IconButton(onClick = onFavorite, modifier = Modifier.size(34.dp)) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = Ice) }
+                IconButton(onClick = onOpen, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.MoreVert, null, tint = Muted) }
+            }
+            Slider(value = progress.coerceIn(0f, 1f), onValueChange = { if (durationMs > 0L) onSeek((durationMs * it).toLong()) },
+                modifier = Modifier.fillMaxWidth().height(25.dp),
+                colors = SliderDefaults.colors(thumbColor = Ice, activeTrackColor = Ice, inactiveTrackColor = Color(0xFF49433A)))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatDuration(positionMs), color = Muted, fontSize = 9.sp)
+                Text(formatDuration(durationMs), color = Muted, fontSize = 9.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onShuffle, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Shuffle, null, tint = if (shuffled) Ice else Muted) }
+                IconButton(onClick = onPrevious, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(25.dp)) }
+                FilledIconButton(onClick = onPlay, modifier = Modifier.size(47.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ice, contentColor = Color.Black)) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, modifier = Modifier.size(27.dp))
+                }
+                IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipNext, null, tint = Color.White, modifier = Modifier.size(25.dp)) }
+                IconButton(onClick = onRepeat, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Repeat, null, tint = if (repeating) Ice else Muted) }
+            }
+        }
+    }
 }
 
 @Composable
