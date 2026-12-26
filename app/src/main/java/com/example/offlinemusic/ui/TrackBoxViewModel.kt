@@ -77,7 +77,7 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
                     _cloudAlbums.value = remoteAlbums
 
                     val newestSong = remoteSongs
-                        .filter { it.isRussianBoy() }
+                        .filter { it.albumId == null && it.isRussianBoy() }
                         .maxByOrNull { it.createdAtMillis }
                         ?.let { CloudRelease("song:${it.id}", it.title, false, song = it) }
                     val newestAlbum = remoteAlbums
