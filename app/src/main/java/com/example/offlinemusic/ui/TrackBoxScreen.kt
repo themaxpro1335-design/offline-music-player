@@ -147,7 +147,8 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         songs = favorites,
                         favorites = favorites,
                         onPlay = { selectedSong = it; vm.playFavorites() },
-                        onFavorite = vm::toggleFavorite
+                        onFavorite = vm::toggleFavorite,
+                        onDelete = vm::deleteLocalSong
                     )
                     "Плейлисты" -> PlaylistScreen(playlists.map { it.title }, vm)
                     "Общий каталог" -> CloudCatalogScreen(cloudSongs, cloudAlbums, vm::refreshCloudCatalog, vm::downloadCloudSong)
@@ -447,7 +448,8 @@ private fun SearchScreen(
     songs: List<SongEntity>,
     favorites: List<SongEntity>,
     onPlay: (SongEntity) -> Unit,
-    onFavorite: (SongEntity) -> Unit
+    onFavorite: (SongEntity) -> Unit,
+    onDelete: (SongEntity) -> Unit = {}
 ) {
     Column(Modifier.fillMaxSize()) {
         Text("Поиск музыки", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -466,7 +468,7 @@ private fun SearchScreen(
         )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(songs, key = { it.songId }) { song ->
-                SongRow(song, favorites.any { it.songId == song.songId }, { onPlay(song) }, { onFavorite(song) })
+                SongRow(song, favorites.any { it.songId == song.songId }, { onPlay(song) }, { onFavorite(song) }, { onDelete(song) })
             }
         }
     }
@@ -489,7 +491,7 @@ private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onF
                 AsyncImage(model = File(song.coverPath), contentDescription = "Обложка",
                     modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             } else {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF34445B), Color(0xFF171A22)))), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)) .background(Brush.verticalGradient(listOf(Color(0xFF3A2B0D), Color(0xFF17140D)))), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.MusicNote, null, tint = Ice)
                 }
             }
@@ -538,7 +540,7 @@ private fun MiniPlayer(
         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xEB16181F),Color(0xEB12141A))),RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (song.coverPath != null) AsyncImage(File(song.coverPath), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                else Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF34445B),Color(0xFF171A22)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice) }
+                else Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF3A2B0D),Color(0xFF17140D)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice) }
                 Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
                     Text(song.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
                     Text(song.artistName, color = Muted, fontSize = 10.sp, maxLines = 1)
@@ -599,10 +601,10 @@ private fun FullPlayer(
             Spacer(Modifier.weight(.7f))
             if (!lyricsTab) {
                 if (song.coverPath != null) {
-                    AsyncImage(File(song.coverPath), null, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(25.dp)))
+                    AsyncImage(File(song.coverPath), null, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)))
                 } else {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(25.dp)).background(Brush.linearGradient(listOf(Color(0xFF245B8B), Color(0xFF102544)))), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.MusicNote, null, tint = Color(0xFFBDEBFF), modifier = Modifier.size(120.dp))
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(25.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A2B0D), Color(0xFF11141D)))), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.MusicNote, null, tint = Ice, modifier = Modifier.size(120.dp))
                     }
                 }
                 Spacer(Modifier.height(26.dp))
