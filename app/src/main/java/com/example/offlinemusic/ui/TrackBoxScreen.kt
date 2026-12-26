@@ -52,7 +52,7 @@ import com.example.offlinemusic.ui.theme.TrackBoxTheme
 import java.io.File
 
 private val Night = Color(0xFF0B0B0D)
-private val Panel = Color(0xFF1C1F2A)
+private val Panel = Color(0xEB16181F)
 private val Ice = Color(0xFFFFCC00)
 private val Blue = Color(0xFFFFB800)
 private val Muted = Color(0xFF9A9AA2)
@@ -204,69 +204,56 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
 @Composable
 private fun WinterBackdrop() {
     Canvas(Modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF07111D), Color(0xFF101E2B), Color(0xFF090D14))))
-        drawCircle(Color(0x16DCEBFF), size.width * .42f, androidx.compose.ui.geometry.Offset(size.width * .82f, size.height * .18f))
-        drawCircle(Color(0x33F2F4FF), size.width * .075f, androidx.compose.ui.geometry.Offset(size.width * .82f, size.height * .18f))
+        drawRect(Color(0xFF0B0B0D))
 
-        fun pine(cx: Float, base: Float, height: Float, width: Float, tint: Color) {
+        val silhouette = Color(0x381A2639) // #1A2639 at approximately 22% opacity.
+        fun pine(cx: Float, base: Float, height: Float, width: Float) {
             for (tier in 0..2) {
-                val top = base - height * (0.92f - tier * 0.27f)
+                val top = base - height * (0.94f - tier * 0.27f)
+                val bottom = base - height * (0.60f - tier * 0.20f)
                 val half = width * (0.25f + tier * 0.12f)
-                val bottom = base - height * (0.57f - tier * 0.22f)
-                val tree = androidx.compose.ui.graphics.Path().apply {
+                val shape = androidx.compose.ui.graphics.Path().apply {
                     moveTo(cx, top)
                     lineTo(cx - half, bottom)
                     lineTo(cx + half, bottom)
                     close()
                 }
-                drawPath(tree, tint)
-                drawLine(Color(0xCFE7F2FA), androidx.compose.ui.geometry.Offset(cx, top + height * .06f),
-                    androidx.compose.ui.geometry.Offset(cx - half * .72f, bottom - height * .025f), width * .035f)
-                drawLine(Color(0xBFE7F2FA), androidx.compose.ui.geometry.Offset(cx, top + height * .06f),
-                    androidx.compose.ui.geometry.Offset(cx + half * .72f, bottom - height * .025f), width * .035f)
+                drawPath(shape, silhouette)
             }
         }
-        for (i in 0..10) {
-            val x = size.width * (i / 10f)
-            pine(x, size.height * .82f, size.height * (.20f + (i % 3) * .045f), size.width * .11f, Color(0xFF102C2C))
+
+        // Distant tree line and darker foreground trees stay low behind the content.
+        for (i in 0..14) {
+            val x = size.width * i / 14f
+            pine(x, size.height * .91f, size.height * (.17f + (i % 3) * .025f), size.width * .095f)
         }
-        for (i in 0..7) {
-            val x = size.width * (i / 7f) + size.width * .035f
-            pine(x, size.height * .96f, size.height * (.32f + (i % 2) * .07f), size.width * .16f, Color(0xFF0A2022))
+        for (i in 0..9) {
+            val x = size.width * i / 9f + size.width * .025f
+            pine(x, size.height * 1.01f, size.height * (.25f + (i % 2) * .035f), size.width * .14f)
         }
 
+        // Small wooden cabin silhouette: no white roof or bright outlines.
         val cabin = androidx.compose.ui.graphics.Path().apply {
-            moveTo(size.width * .62f, size.height * .84f)
-            lineTo(size.width * .75f, size.height * .73f)
-            lineTo(size.width * .88f, size.height * .84f)
-            lineTo(size.width * .88f, size.height * .97f)
-            lineTo(size.width * .62f, size.height * .97f)
+            moveTo(size.width * .68f, size.height * .91f)
+            lineTo(size.width * .81f, size.height * .81f)
+            lineTo(size.width * .94f, size.height * .91f)
+            lineTo(size.width * .94f, size.height * 1.01f)
+            lineTo(size.width * .68f, size.height * 1.01f)
             close()
         }
-        drawPath(cabin, Color(0xFF34251D))
+        drawPath(cabin, silhouette)
         val roof = androidx.compose.ui.graphics.Path().apply {
-            moveTo(size.width * .60f, size.height * .85f)
-            lineTo(size.width * .75f, size.height * .70f)
-            lineTo(size.width * .90f, size.height * .85f)
-            lineTo(size.width * .87f, size.height * .87f)
-            lineTo(size.width * .75f, size.height * .76f)
-            lineTo(size.width * .63f, size.height * .87f)
+            moveTo(size.width * .66f, size.height * .92f)
+            lineTo(size.width * .81f, size.height * .79f)
+            lineTo(size.width * .96f, size.height * .92f)
             close()
         }
-        drawPath(roof, Color(0xFFDCE8F0))
-        drawRect(Color(0xFFFFC56A), androidx.compose.ui.geometry.Offset(size.width * .66f, size.height * .87f),
-            androidx.compose.ui.geometry.Size(size.width * .045f, size.height * .055f))
-        drawRect(Color(0xFFFFC56A), androidx.compose.ui.geometry.Offset(size.width * .79f, size.height * .87f),
-            androidx.compose.ui.geometry.Size(size.width * .045f, size.height * .055f))
-        val snowbank = androidx.compose.ui.graphics.Path().apply {
-            moveTo(0f, size.height * .94f)
-            cubicTo(size.width * .25f, size.height * .88f, size.width * .42f, size.height * 1.02f, size.width * .65f, size.height * .94f)
-            cubicTo(size.width * .82f, size.height * .90f, size.width * .91f, size.height * .98f, size.width, size.height * .93f)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(snowbank, Color(0xFFB7C9D8).copy(alpha = .10f))
+        drawPath(roof, silhouette)
+        val windowGlow = Color(0x59FFCC00) // Warm window light at approximately 35%.
+        drawRoundRect(windowGlow, androidx.compose.ui.geometry.Offset(size.width * .72f, size.height * .93f),
+            androidx.compose.ui.geometry.Size(size.width * .025f, size.height * .018f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+        drawRoundRect(windowGlow, androidx.compose.ui.geometry.Offset(size.width * .86f, size.height * .93f),
+            androidx.compose.ui.geometry.Size(size.width * .025f, size.height * .018f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
     }
     FallingSnow(Modifier.fillMaxSize())
 }
@@ -274,31 +261,32 @@ private fun WinterBackdrop() {
 @Composable
 private fun FallingSnow(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "winter-snow")
-    val far by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart), label = "far-snow")
-    val middle by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(12500, easing = LinearEasing), RepeatMode.Restart), label = "middle-snow")
-    val near by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(8500, easing = LinearEasing), RepeatMode.Restart), label = "near-snow")
+    val far by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(19000, easing = LinearEasing), RepeatMode.Restart), label = "far-snow")
+    val middle by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(14500, easing = LinearEasing), RepeatMode.Restart), label = "middle-snow")
+    val near by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(11000, easing = LinearEasing), RepeatMode.Restart), label = "near-snow")
     Canvas(modifier) {
-        fun layer(progress: Float, count: Int, radius: Float, alpha: Float, drift: Float) {
+        fun layer(progress: Float, count: Int, radius: Float, drift: Float) {
             for (i in 0 until count) {
                 val baseX = ((i * 47 + 13) % 101) / 100f * size.width
                 val phase = (i % 17) / 17f
                 val yProgress = (progress + phase) % 1f
                 val x = baseX + kotlin.math.sin((yProgress * 6.28318f + phase) * 1.6f) * drift
-                val y = yProgress * size.height
-                drawCircle(Color(0xFFEAF4FF).copy(alpha = alpha), radius, androidx.compose.ui.geometry.Offset(x, y))
+                drawCircle(Color(0xFFEAF4FF).copy(alpha = .20f), radius,
+                    androidx.compose.ui.geometry.Offset(x, yProgress * size.height))
             }
         }
-        layer(far, 28, 1.1.dp.toPx(), .30f, 5.dp.toPx())
-        layer(middle, 22, 1.8.dp.toPx(), .48f, 10.dp.toPx())
-        layer(near, 14, 2.5.dp.toPx(), .62f, 16.dp.toPx())
+        layer(far, 17, 1.0.dp.toPx(), 4.dp.toPx())
+        layer(middle, 12, 1.35.dp.toPx(), 7.dp.toPx())
+        layer(near, 7, 1.7.dp.toPx(), 10.dp.toPx())
     }
 }
 @Composable
 private fun Header(onSearch:()->Unit,onSettings:()->Unit) {
- Row(Modifier.fillMaxWidth().height(76.dp),verticalAlignment=Alignment.CenterVertically) {
-  Canvas(Modifier.size(38.dp)) { listOf(.42f,.72f,1f,.62f,.86f).forEachIndexed { i,h -> drawRoundRect(Color(0xFFFFCC00),androidx.compose.ui.geometry.Offset(size.width*i*.21f,size.height*(1-h)/2),androidx.compose.ui.geometry.Size(size.width*.13f,size.height*h),androidx.compose.ui.geometry.CornerRadius(5f)) } }
-  Column(Modifier.weight(1f).padding(start=10.dp)) { Text("ТрекБокс",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold); Text("Офлайн • Моя музыка",color=Muted,fontSize=11.sp) }
-  IconButton(onClick=onSearch) { Icon(Icons.Default.Search,"Поиск",tint=Color.White) }; IconButton(onClick=onSettings) { Icon(Icons.Default.Settings,"Настройки",tint=Color.White) }
+ Row(Modifier.fillMaxWidth().height(72.dp),verticalAlignment=Alignment.CenterVertically) {
+  Canvas(Modifier.size(34.dp)) { listOf(.42f,.72f,1f,.62f,.86f).forEachIndexed { i,h -> drawRoundRect(Color(0xFFFFCC00),androidx.compose.ui.geometry.Offset(size.width*i*.21f,size.height*(1-h)/2),androidx.compose.ui.geometry.Size(size.width*.13f,size.height*h),androidx.compose.ui.geometry.CornerRadius(5f)) } }
+  Column(Modifier.weight(1f).padding(start=8.dp)) { Text("ТрекБокс",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold); Text("Офлайн • Моя музыка",color=Muted,fontSize=10.sp) }
+  IconButton(onClick=onSearch,modifier=Modifier.size(40.dp)) { Icon(Icons.Default.Search,"Поиск",tint=Color.White,modifier=Modifier.size(21.dp)) }
+  IconButton(onClick=onSettings,modifier=Modifier.size(40.dp)) { Icon(Icons.Default.Settings,"Настройки",tint=Color.White,modifier=Modifier.size(21.dp)) }
  }
 }
 @Composable
@@ -324,64 +312,46 @@ private fun HomeScreen(
   }
   item {
    Column {
-    Box(Modifier.fillMaxWidth().height(205.dp).shadow(12.dp,RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xFF1C1F2A),Color(0xFF12141C)))).clickable{onWave()}) {
+    Box(Modifier.fillMaxWidth().height(205.dp).shadow(12.dp,RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xEB16181F),Color(0xEB12141A)))).clickable{onWave()}) {
      Canvas(Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
-      drawRect(Brush.verticalGradient(listOf(Color(0xFF102638), Color(0xFF172B38), Color(0xFF0B171B))))
-      drawCircle(Color(0x20E8F2FF), w * .17f, androidx.compose.ui.geometry.Offset(w * .80f, h * .22f))
-      drawCircle(Color(0x44F5F4E9), w * .075f, androidx.compose.ui.geometry.Offset(w * .80f, h * .22f))
-
-      fun pine(cx: Float, base: Float, height: Float, width: Float, tint: Color) {
+      drawRect(Color(0xEB16181F))
+      val silhouette = Color(0x381A2639)
+      fun pine(cx: Float, base: Float, height: Float, width: Float) {
        for (tier in 0..2) {
-        val top = base - height * (.91f - tier * .28f)
-        val bottom = base - height * (.57f - tier * .22f)
-        val half = width * (.27f + tier * .12f)
-        val tree = androidx.compose.ui.graphics.Path().apply { moveTo(cx, top); lineTo(cx-half, bottom); lineTo(cx+half, bottom); close() }
-        drawPath(tree, tint)
-        drawLine(Color(0xDDEAF3F8), androidx.compose.ui.geometry.Offset(cx, top + height*.05f),
-         androidx.compose.ui.geometry.Offset(cx-half*.72f, bottom-height*.025f), width*.035f)
-        drawLine(Color(0xBFEAF3F8), androidx.compose.ui.geometry.Offset(cx, top + height*.05f),
-         androidx.compose.ui.geometry.Offset(cx+half*.72f, bottom-height*.025f), width*.035f)
+        val top = base - height * (.93f - tier * .27f)
+        val bottom = base - height * (.59f - tier * .20f)
+        val half = width * (.25f + tier * .12f)
+        val tree = androidx.compose.ui.graphics.Path().apply {
+         moveTo(cx, top); lineTo(cx-half, bottom); lineTo(cx+half, bottom); close()
+        }
+        drawPath(tree, silhouette)
        }
       }
-      for (i in 0..18) {
-       val x = w * i / 18f
-       pine(x, h*.86f, h*(.25f+(i%4)*.035f), w*.105f, Color(0xFF102C2C))
+      for (i in 0..20) {
+       val x = w * i / 20f
+       pine(x, h*.91f, h*(.30f+(i%4)*.025f), w*.095f)
       }
-      for (i in 0..11) {
-       val x = w * i / 11f + w*.025f
-       pine(x, h*1.03f, h*(.36f+(i%3)*.035f), w*.15f, Color(0xFF071B20))
+      for (i in 0..13) {
+       val x = w * i / 13f + w*.02f
+       pine(x, h*1.04f, h*(.42f+(i%3)*.025f), w*.145f)
       }
 
-      // Snowy cabin, steep roof, chimney, warm windows and a drifting smoke trail.
-      val smoke = androidx.compose.ui.graphics.Path().apply {
-       moveTo(w*.87f,h*.48f); cubicTo(w*.90f,h*.40f,w*.84f,h*.37f,w*.88f,h*.30f)
-       cubicTo(w*.93f,h*.25f,w*.87f,h*.21f,w*.91f,h*.16f)
-      }
-      drawPath(smoke, Color(0x88E4EEF5), style=androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx(), cap=androidx.compose.ui.graphics.StrokeCap.Round))
-      drawRect(Color(0xFF241A16), androidx.compose.ui.geometry.Offset(w*.86f,h*.54f), androidx.compose.ui.geometry.Size(w*.035f,h*.10f))
       val cabin = androidx.compose.ui.graphics.Path().apply {
-       moveTo(w*.69f,h*.79f); lineTo(w*.83f,h*.61f); lineTo(w*.98f,h*.79f)
-       lineTo(w*.98f,h*.98f); lineTo(w*.69f,h*.98f); close()
+       moveTo(w*.68f,h*.86f); lineTo(w*.82f,h*.70f); lineTo(w*.96f,h*.86f)
+       lineTo(w*.96f,h*1.02f); lineTo(w*.68f,h*1.02f); close()
       }
-      drawPath(cabin, Color(0xFF39251B))
-      val snowRoof = androidx.compose.ui.graphics.Path().apply {
-       moveTo(w*.67f,h*.79f); lineTo(w*.83f,h*.58f); lineTo(w,h*.79f)
-       lineTo(w*.97f,h*.82f); lineTo(w*.83f,h*.67f); lineTo(w*.70f,h*.82f); close()
+      drawPath(cabin, silhouette)
+      val roof = androidx.compose.ui.graphics.Path().apply {
+       moveTo(w*.66f,h*.87f); lineTo(w*.82f,h*.68f); lineTo(w*.98f,h*.87f); close()
       }
-      drawPath(snowRoof, Color(0xFFE4EDF4))
-      drawRect(Color(0xFFFFC15E), androidx.compose.ui.geometry.Offset(w*.74f,h*.83f), androidx.compose.ui.geometry.Size(w*.055f,h*.085f))
-      drawRect(Color(0xFFFFC15E), androidx.compose.ui.geometry.Offset(w*.88f,h*.83f), androidx.compose.ui.geometry.Size(w*.055f,h*.085f))
-      drawRect(Color(0xFF5A3823), androidx.compose.ui.geometry.Offset(w*.815f,h*.85f), androidx.compose.ui.geometry.Size(w*.045f,h*.13f))
-      val snow = androidx.compose.ui.graphics.Path().apply {
-       moveTo(0f,h*.93f); cubicTo(w*.24f,h*.86f,w*.38f,h*.99f,w*.58f,h*.92f)
-       cubicTo(w*.74f,h*.88f,w*.86f,h*.98f,w,h*.91f); lineTo(w,h); lineTo(0f,h); close()
-      }
-      drawPath(snow, Color(0xFFDAE7F1).copy(alpha=.18f))
-      val wave=androidx.compose.ui.graphics.Path().apply{moveTo(0f,h*.92f);cubicTo(w*.22f,h*.84f,w*.34f,h*.98f,w*.52f,h*.91f);cubicTo(w*.70f,h*.84f,w*.82f,h*.98f,w,h*.90f)}
-      drawPath(wave,Color(0x33FFCC00),style=androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round))
-      drawPath(wave,Brush.horizontalGradient(listOf(Color(0x00FFCC00),Color(0xFFFFD66B),Color(0xFFFFCC00))),style=androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round))
+      drawPath(roof, silhouette)
+      val windowGlow = Color(0x59FFCC00)
+      drawRoundRect(windowGlow, androidx.compose.ui.geometry.Offset(w*.73f,h*.88f),
+       androidx.compose.ui.geometry.Size(w*.035f,h*.045f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+      drawRoundRect(windowGlow, androidx.compose.ui.geometry.Offset(w*.87f,h*.88f),
+       androidx.compose.ui.geometry.Size(w*.035f,h*.045f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
      }
      FallingSnow(Modifier.matchParentSize())
      Column(Modifier.align(Alignment.CenterStart).padding(start=18.dp,end=125.dp)){Text("♡",color=Ice,fontSize=27.sp);Text(if(page==0)"Твоя музыка\nвсегда с тобой" else if(page==1)"Твой ритм.\nТвои моменты" else "Зима звучит\nпо-особенному",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold,lineHeight=27.sp);Text("МОЯ ВОЛНА",color=Ice,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)}
@@ -411,12 +381,12 @@ private fun RussianBoyReleaseCard(
         onClick = onPlay,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(19.dp),
-        color = Color.Transparent,
+        color = Color(0xEB16181F),
         border = androidx.compose.foundation.BorderStroke(1.dp, Brush.linearGradient(listOf(Color(0xFFFFE29A), Color(0xAAFFBF45), Color(0x553F83A5)))),
         shadowElevation = 12.dp
     ) {
         Row(
-            Modifier.background(Brush.linearGradient(listOf(Color(0xFF3A2D1B), Color(0xFF1D2630), Color(0xFF111820))))
+            Modifier.background(Brush.linearGradient(listOf(Color(0xEB16181F), Color(0xEB12141A))))
                 .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -440,7 +410,7 @@ private fun RussianBoyReleaseCard(
 
 @Composable
 private fun MusicTile(icon:String,title:String,subtitle:String,onClick:()->Unit,modifier:Modifier=Modifier) {
- Surface(modifier.height(91.dp).clickable(onClick=onClick),color=Panel,shape=RoundedCornerShape(17.dp),border=androidx.compose.foundation.BorderStroke(0.8.dp,Brush.linearGradient(listOf(Color(0x77FFCC66),Color(0x334A7BA8)))),shadowElevation=8.dp){Row(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1C1F2A),Color(0xFF12141C))),RoundedCornerShape(17.dp)).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){Text(icon,color=Ice,fontSize=27.sp,fontWeight=FontWeight.Bold);Column(Modifier.weight(1f).padding(start=9.dp)){Text(title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text(subtitle,color=Muted,fontSize=10.sp)};Text("›",color=Ice,fontSize=23.sp)}}
+ Surface(modifier.height(91.dp).clickable(onClick=onClick),color=Panel,shape=RoundedCornerShape(17.dp),border=androidx.compose.foundation.BorderStroke(0.8.dp,Brush.linearGradient(listOf(Color(0x77FFCC66),Color(0x334A7BA8)))),shadowElevation=8.dp){Row(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xEB16181F),Color(0xEB12141A))),RoundedCornerShape(17.dp)).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){Text(icon,color=Ice,fontSize=27.sp,fontWeight=FontWeight.Bold);Column(Modifier.weight(1f).padding(start=9.dp)){Text(title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text(subtitle,color=Muted,fontSize=10.sp)};Text("›",color=Ice,fontSize=23.sp)}}
 }
 
 @Composable
@@ -504,7 +474,7 @@ private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onF
         border = androidx.compose.foundation.BorderStroke(0.8.dp, Brush.linearGradient(listOf(Color(0x66FFCC66), Color(0x334A7BA8)))), shadowElevation = 7.dp
     ) {
         Row(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1C1F2A), Color(0xFF12141C))), RoundedCornerShape(16.dp)).clickable(onClick = onPlay).padding(horizontal = 10.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xEB16181F), Color(0xEB12141A))), RoundedCornerShape(16.dp)).clickable(onClick = onPlay).padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (song.coverPath != null) {
@@ -540,9 +510,9 @@ private fun MiniPlayer(
     onFavorite: () -> Unit, onSeek: (Long) -> Unit
 ) {
     Surface(Modifier.fillMaxWidth().padding(bottom = 7.dp).clickable(onClick = onOpen),
-        color = Color(0xF8171A22), shape = RoundedCornerShape(20.dp),
+        color = Color(0xEB16181F), shape = RoundedCornerShape(20.dp),
         border = androidx.compose.foundation.BorderStroke(0.8.dp, Brush.linearGradient(listOf(Color(0x88FFCC66), Color(0x334A7BA8)))), shadowElevation = 12.dp) {
-        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1C1F2A),Color(0xFF12141C))),RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xEB16181F),Color(0xEB12141A))),RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (song.coverPath != null) AsyncImage(File(song.coverPath), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 else Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF34445B),Color(0xFF171A22)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice) }
@@ -800,23 +770,32 @@ private fun ProfileScreen(
             }
             if (sessionId == null) {
                 item {
-                    Text(if (isRegister) "Регистрация исполнителя" else "Вход исполнителя", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    OutlinedTextField(value = performer, onValueChange = { performer = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        label = { Text("Имя исполнителя / группы") }, singleLine = true)
-                    OutlinedTextField(value = login, onValueChange = { login = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        label = { Text("Псевдоним") }, singleLine = true)
-                    OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        label = { Text("Пароль") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                    Button(
-                        onClick = { if (isRegister) vm.register(performer, login, password) else vm.login(login, password) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Night)
-                    ) { Text(if (isRegister) "Создать аккаунт" else "Войти") }
-                    TextButton(onClick = { isRegister = !isRegister }) {
-                        Text(if (isRegister) "Уже есть аккаунт? Войти" else "Создать новый аккаунт", color = Ice)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xEB16181F),
+                        shape = RoundedCornerShape(18.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Text(if (isRegister) "Регистрация исполнителя" else "Вход исполнителя", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            OutlinedTextField(value = performer, onValueChange = { performer = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                label = { Text("Имя исполнителя / группы") }, singleLine = true)
+                            OutlinedTextField(value = login, onValueChange = { login = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                label = { Text("Псевдоним") }, singleLine = true)
+                            OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                label = { Text("Пароль") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                            Button(
+                                onClick = { if (isRegister) vm.register(performer, login, password) else vm.login(login, password) },
+                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Night)
+                            ) { Text(if (isRegister) "Создать аккаунт" else "Войти") }
+                            TextButton(onClick = { isRegister = !isRegister }) {
+                                Text(if (isRegister) "Уже есть аккаунт? Войти" else "Создать новый аккаунт", color = Ice)
+                            }
+                            Text("Аккаунт TrackBox • пароль от 8 символов. Публикации будут доступны в общем каталоге.", color = Muted, fontSize = 11.sp)
+                        }
                     }
-                    Text("Аккаунт TrackBox • пароль от 8 символов. Публикации будут доступны в общем каталоге.", color = Muted, fontSize = 11.sp)
                 }
             } else {
                 item {
