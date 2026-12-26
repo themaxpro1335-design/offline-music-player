@@ -95,7 +95,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
             )
         } else {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                Header( onSettings = { vm.scanDeviceAudio(); showThemeDialog = true })
+                Header(onSearch = { tab = "Поиск" }, onSettings = { vm.scanDeviceAudio(); showThemeDialog = true })
                 Box(Modifier.weight(1f)) {
                 when (tab) {
                     "Главная" -> HomeScreen(
@@ -104,7 +104,6 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onAll = { tab = "Все песни" },
                         onFavorites = { tab = "Избранное" },
                         onPlaylist = { tab = "Плейлисты" },
-                        onSearch = { tab = "Поиск" },
                         onWave = {
                             if (songs.isNotEmpty()) {
                                 selectedSong = songs.random()
