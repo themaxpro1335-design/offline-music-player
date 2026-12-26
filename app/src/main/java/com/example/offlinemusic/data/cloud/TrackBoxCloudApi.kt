@@ -60,7 +60,9 @@ class TrackBoxCloudApi {
         return artist(result)
     }
 
-    fun logout(session: String) { request("logout", session = session) }\n\n    private fun artist(result: JSONObject) = CloudArtist(
+    fun logout(session: String) { request("logout", session = session) }
+
+    private fun artist(result: JSONObject) = CloudArtist(
         result.getJSONObject("artist").getString("id"),
         result.getJSONObject("artist").getString("performer_name"),
         result.getJSONObject("artist").getString("nickname"),
