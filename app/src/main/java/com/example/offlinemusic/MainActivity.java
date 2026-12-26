@@ -124,7 +124,7 @@ public class MainActivity extends Activity {
         row2.addView(tile("⌕","Поиск","Найти песню",()->showScreen("Поиск")),new LinearLayout.LayoutParams(0,dp(82),1));
         content.addView(row2,marginBottom(0,dp(18)));
         content.addView(section("Недавно добавленные"));
-        addSongRows(songs.subList(0,Math.min(5,songs.size())),false);
+        addSongRows(new ArrayList<>(songs.subList(0,Math.min(5,songs.size()))),false);
         if(songs.isEmpty()) emptyState("♫","Музыка пока не найдена","Добавь MP3 в память телефона и нажми ↻ сверху.");
     }
 
