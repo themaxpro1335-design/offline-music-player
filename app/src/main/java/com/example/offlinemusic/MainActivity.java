@@ -214,7 +214,7 @@ public class MainActivity extends Activity {
         return out;
     }
 
-    private View makePlayer() {
+    private LinearLayout makePlayer() {
         LinearLayout card=panel(); card.setPadding(dp(11),dp(8),dp(11),dp(7));
         LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
         TextView art=label("♫",25,YELLOW,true); art.setGravity(Gravity.CENTER); art.setBackground(rounded(0xFF352A18,dp(11)));
@@ -282,7 +282,7 @@ public class MainActivity extends Activity {
     private View tile(String ic,String title,String sub,Runnable action){LinearLayout l=panel();l.setPadding(dp(11),dp(9),dp(7),dp(8));TextView a=label(ic,25,YELLOW,true);l.addView(a);l.addView(label(title,14,Color.WHITE,true));l.addView(label(sub,10,MUTED,false));l.setOnClickListener(v->action.run());return l;}
     private View section(String s){TextView t=label(s,21,Color.WHITE,true);t.setPadding(dp(2),dp(5),0,dp(9));return t;}
     private void emptyState(String ic,String title,String desc){LinearLayout e=panel();e.setGravity(Gravity.CENTER);e.setPadding(dp(16),dp(22),dp(16),dp(22));e.addView(label(ic,34,YELLOW,true));e.addView(label(title,16,Color.WHITE,true));e.addView(label(desc,12,MUTED,false));content.addView(e,marginBottom(0,dp(10)));}
-    private View action(String s){TextView t=label(s,14,YELLOW,true);t.setPadding(0,dp(12),0,0);return t;}
+    private TextView action(String s){TextView t=label(s,14,YELLOW,true);t.setPadding(0,dp(12),0,0);return t;}
     private View infoRow(String a,String b){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);l.setPadding(dp(14),dp(13),dp(14),dp(13));l.setBackground(rounded(PANEL,dp(13)));l.addView(label(a,14,Color.WHITE,true),new LinearLayout.LayoutParams(0,-2,1));l.addView(label(b,14,YELLOW,true));return l;}
     private View space(int w){View v=new View(this);v.setLayoutParams(new LinearLayout.LayoutParams(w,1));return v;}
     private LinearLayout.LayoutParams marginBottom(int top,int bottom){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=top;p.bottomMargin=bottom;return p;}
