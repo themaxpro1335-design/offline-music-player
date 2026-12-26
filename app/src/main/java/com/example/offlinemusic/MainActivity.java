@@ -66,14 +66,6 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(BG);
         root.setPadding(dp(18), dp(8), dp(18), dp(8));
 
-        // Keep all app controls inside the safe area. Android's own triangle/circle/square stay below the app.
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            int top = insets.getSystemWindowInsetTop();
-            int bottom = insets.getSystemWindowInsetBottom();
-            root.setPadding(dp(18), top + dp(8), dp(18), bottom + dp(8));
-            return insets;
-        });
-
         root.addView(makeHeader(), new LinearLayout.LayoutParams(-1, dp(68)));
 
         ScrollView scroll = new ScrollView(this);
@@ -96,7 +88,6 @@ public class MainActivity extends Activity {
         root.addView(makePlayerCard(), new LinearLayout.LayoutParams(-1, dp(166)));
         root.addView(makeBottomNav(), new LinearLayout.LayoutParams(-1, dp(66)));
         setContentView(root);
-        root.requestApplyInsets();
 
         if (hasAudioPermission()) loadSongs();
         else requestAudioPermission();
