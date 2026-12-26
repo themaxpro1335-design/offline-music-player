@@ -315,7 +315,7 @@ private fun SongLibrary(
     onPlay: (SongEntity) -> Unit,
     onFavorite: (SongEntity) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().weight(1f)) {
+    Column(Modifier.fillMaxSize()) {
         Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(songs.size.toString() + " треков", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
@@ -337,7 +337,7 @@ private fun SearchScreen(
     onPlay: (SongEntity) -> Unit,
     onFavorite: (SongEntity) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().weight(1f)) {
+    Column(Modifier.fillMaxSize()) {
         Text("Поиск музыки", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = query,
@@ -529,7 +529,7 @@ private fun BottomNavigation(selected: String, onSelect: (String) -> Unit) {
 private fun PlaylistScreen(names: List<String>, vm: TrackBoxViewModel) {
     var showCreate by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().weight(1f)) {
+    Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Плейлисты", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Button(onClick = { showCreate = true }, colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Night)) {
@@ -575,7 +575,7 @@ private fun ProfileScreen(
     val performerName by vm.performerName.collectAsStateWithLifecycle()
     LaunchedEffect(sessionId) { vm.loadPerformerName(sessionId) }
 
-    Column(Modifier.fillMaxWidth().weight(1f)) {
+    Column(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item { Text("Профиль", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
             item {
