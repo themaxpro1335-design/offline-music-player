@@ -65,8 +65,12 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
 
     fun register(name: String, nickname: String, password: String) = runRepositoryAction { repository.register(name, nickname, password) }
     fun login(nickname: String, password: String) = runRepositoryAction { repository.login(nickname, password) }
-    fun addSong(artistId: Long, draft: SongDraft) = runRepositoryAction { repository.addSong(artistId, draft) }
-    fun addAlbum(artistId: Long, draft: AlbumDraft) = runRepositoryAction { repository.addAlbum(artistId, draft) }
+    fun addSong(artistId: Long, draft: SongDraft) = runRepositoryAction(
+        successMessage = "Песня опубликована в общем каталоге", refreshCatalog = true
+    ) { repository.addSong(artistId, draft) }
+    fun addAlbum(artistId: Long, draft: AlbumDraft) = runRepositoryAction(
+        successMessage = "Альбом опубликован в общем каталоге", refreshCatalog = true
+    ) { repository.addAlbum(artistId, draft) }
     fun createPlaylist(title: String) = runRepositoryAction { repository.createPlaylist(title) }
 
     fun refreshCloudCatalog() {
@@ -259,10 +263,19 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     fun previousTrack() { viewModelScope.launch { runCatching { playback.skipPrevious() } } }
     fun dismissMessage() { _message.value = null }
 
-    private fun runRepositoryAction(action: suspend () -> Result<Long>) {
+    private fun runRepositoryAction(
+        successMessage: String = "Готово",
+        refreshCatalog: Boolean = false,
+        action: suspend () -> Result<Long>
+    ) {
         viewModelScope.launch {
-            action().onSuccess { _message.value = "Готово" }
-                .onFailure { _message.value = it.message ?: "Произошла ошибка" }
+            action().onSuccess {
+                _message.value = successMessage
+                if (refreshCatalog) refreshCloudCatalog()
+            }.onFailure { error ->
+                _message.value = error.message?.takeIf { it.isNotBlank() }
+                    ?: "Не удалось выполнить действие. Проверь интернет и попробуй ещё раз."
+            }
         }
     }
 
