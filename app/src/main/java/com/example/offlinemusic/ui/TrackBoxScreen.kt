@@ -141,7 +141,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onQuery = { query = it },
                         songs = songs.filter { it.title.contains(query, true) || it.artistName.contains(query, true) },
                         favorites = favorites,
-                        onPlay = { selectedSong = it; vm.playSong(it); playing = true },
+                        onPlay = { selectedSong = it; vm.playSong(it) },
                         onFavorite = vm::toggleFavorite
                     )
                     else -> SongLibrary("Все песни", songs, favorites, { selectedSong = it; vm.playSong(it) }, vm::toggleFavorite)
