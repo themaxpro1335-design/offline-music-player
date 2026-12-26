@@ -101,7 +101,10 @@ public class MainActivity extends Activity {
         scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         playerCard = makePlayer(); root.addView(playerCard,new LinearLayout.LayoutParams(-1,dp(126)));
         nav = makeNav(); root.addView(nav,new LinearLayout.LayoutParams(-1,dp(58)));
-        FrameLayout stage = new FrameLayout(this);\n        stage.addView(new WinterBackdrop(this), new FrameLayout.LayoutParams(-1,-1));\n        stage.addView(root, new FrameLayout.LayoutParams(-1,-1));\n        setContentView(stage); showScreen("Главная");
+        FrameLayout stage = new FrameLayout(this);
+        stage.addView(new WinterBackdrop(this), new FrameLayout.LayoutParams(-1,-1));
+        stage.addView(root, new FrameLayout.LayoutParams(-1,-1));
+        setContentView(stage); showScreen("Главная");
     }
 
     private View makeHeader() {
@@ -457,7 +460,21 @@ public class MainActivity extends Activity {
     private LinearLayout.LayoutParams marginBottom(int top,int bottom){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=top;p.bottomMargin=bottom;return p;}
     private TextView control(String s,int z){TextView t=label(s,z,Color.WHITE,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(8),0,dp(8),0);return t;}
     private TextView label(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
-    private class WinterBackdrop extends View {\n        private final Paint p = new Paint(3);\n        WinterBackdrop(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}\n        @Override protected void onDraw(Canvas c){\n            super.onDraw(c); float w=getWidth(),h=getHeight();\n            c.drawColor(0xFF07152F);\n            p.setColor(0xFF0D2850); c.drawCircle(w*.52f,h*.18f,w*.62f,p);\n            p.setColor(0xFFB8D9FF); for(int i=0;i<42;i++){float x=((i*73)%997)/997f*w;float y=((i*137)%911)/911f*h*.68f;float r=(i%3==0)?dp(1.5f):dp(0.8f);c.drawCircle(x,y,r,p);}\n            p.setColor(0xFF102B50); for(int side=0;side<2;side++){float x=side==0?0:w; for(int i=0;i<7;i++){float baseY=h*(.34f+i*.095f);float width=w*(.12f+i*.012f);Path tree=new Path();tree.moveTo(x,baseY-width*.95f);tree.lineTo(x+(side==0?width:-width),baseY+width*.55f);tree.lineTo(x,baseY+width*.3f);tree.lineTo(x+(side==0?width*.72f:-width*.72f),baseY+width*1.25f);tree.lineTo(x,baseY+width*.95f);tree.close();c.drawPath(tree,p);}}\n            p.setColor(0xFF173B65); for(int i=0;i<9;i++){float x=(i*127%997)/997f*w;float y=h*(.52f+(i%4)*.1f);Path t=new Path();t.moveTo(x,y-dp(72));t.lineTo(x-dp(34),y+dp(12));t.lineTo(x+dp(34),y+dp(12));t.close();c.drawPath(t,p);}\n            p.setColor(0xFFDAEFFF); p.setStrokeWidth(dp(1.2f)); for(int i=0;i<65;i++){float x=((i*151+29)%991)/991f*w;float y=((i*83+17)%977)/977f*h;float r=dp(1.2f+(i%3)*.5f);c.drawCircle(x,y,r,p);if(i%5==0){c.drawLine(x-r*2,y,x+r*2,y,p);c.drawLine(x,y-r*2,x,y+r*2,p);}}\n            p.setColor(0xFF071A32); c.drawRect(0,h*.88f,w,h,p);\n        }\n    }\n    private GradientDrawable rounded(int c,int r){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(r);return d;}
+    private class WinterBackdrop extends View {
+        private final Paint p = new Paint(3);
+        WinterBackdrop(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c); float w=getWidth(),h=getHeight();
+            c.drawColor(0xFF07152F);
+            p.setColor(0xFF0D2850); c.drawCircle(w*.52f,h*.18f,w*.62f,p);
+            p.setColor(0xFFB8D9FF); for(int i=0;i<42;i++){float x=((i*73)%997)/997f*w;float y=((i*137)%911)/911f*h*.68f;float r=(i%3==0)?dp(1.5f):dp(0.8f);c.drawCircle(x,y,r,p);}
+            p.setColor(0xFF102B50); for(int side=0;side<2;side++){float x=side==0?0:w; for(int i=0;i<7;i++){float baseY=h*(.34f+i*.095f);float width=w*(.12f+i*.012f);Path tree=new Path();tree.moveTo(x,baseY-width*.95f);tree.lineTo(x+(side==0?width:-width),baseY+width*.55f);tree.lineTo(x,baseY+width*.3f);tree.lineTo(x+(side==0?width*.72f:-width*.72f),baseY+width*1.25f);tree.lineTo(x,baseY+width*.95f);tree.close();c.drawPath(tree,p);}}
+            p.setColor(0xFF173B65); for(int i=0;i<9;i++){float x=(i*127%997)/997f*w;float y=h*(.52f+(i%4)*.1f);Path t=new Path();t.moveTo(x,y-dp(72));t.lineTo(x-dp(34),y+dp(12));t.lineTo(x+dp(34),y+dp(12));t.close();c.drawPath(t,p);}
+            p.setColor(0xFFDAEFFF); p.setStrokeWidth(dp(1.2f)); for(int i=0;i<65;i++){float x=((i*151+29)%991)/991f*w;float y=((i*83+17)%977)/977f*h;float r=dp(1.2f+(i%3)*.5f);c.drawCircle(x,y,r,p);if(i%5==0){c.drawLine(x-r*2,y,x+r*2,y,p);c.drawLine(x,y-r*2,x,y+r*2,p);}}
+            p.setColor(0xFF071A32); c.drawRect(0,h*.88f,w,h,p);
+        }
+    }
+    private GradientDrawable rounded(int c,int r){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(r);return d;}
     private GradientDrawable gradient(int[] c,int r){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.BL_TR,c);d.setCornerRadius(r);return d;}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
