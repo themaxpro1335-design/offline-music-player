@@ -87,7 +87,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
             )
         } else {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                Header(onRefresh = { tab = "Главная" })
+                Header(onRefresh = { vm.scanDeviceAudio(); tab = "Главная" })
                 when (tab) {
                     "Главная" -> HomeScreen(
                         songs = songs,
