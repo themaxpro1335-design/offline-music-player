@@ -66,8 +66,9 @@ public class MainActivity extends Activity {
     private static final String SUPABASE_URL = "https://nqbnhsbioqfmlqnkqxug.supabase.co";
     private static final String SUPABASE_KEY = "sb_publishable_fd7rcODxRDlqtKbm9WFzIg_s13O0N42";
     private final ExecutorService network = Executors.newSingleThreadExecutor();
-    private String signedInEmail = "";
-    private String accessToken = "";
+    private String artistGroup = "";
+    private String artistNickname = "";
+    private boolean artistSignedIn = false;
 
     private static class Song {
         long id; String title, artist;
@@ -88,6 +89,9 @@ public class MainActivity extends Activity {
         }
         for (String id : getPreferences(0).getStringSet("favorites", new HashSet<>())) { try { favorites.add(Long.parseLong(id)); } catch (Exception ignored) {} }
         for (String id : getPreferences(0).getStringSet("playlist", new HashSet<>())) { try { playlist.add(Long.parseLong(id)); } catch (Exception ignored) {} }
+        artistGroup=getPreferences(0).getString("artist_group","");
+        artistNickname=getPreferences(0).getString("artist_nickname","");
+        artistSignedIn=!artistGroup.isEmpty()&&!artistNickname.isEmpty();
         buildShell();
         if (hasPermission()) loadSongs(); else requestPermission();
     }
@@ -213,20 +217,19 @@ public class MainActivity extends Activity {
         LinearLayout card=panel(); card.setGravity(Gravity.CENTER); card.setPadding(dp(18),dp(24),dp(18),dp(24));
         TextView avatar=label("♫",42,YELLOW,true); avatar.setGravity(Gravity.CENTER); avatar.setBackground(rounded(0xFF302718,dp(40)));
         card.addView(avatar,new LinearLayout.LayoutParams(dp(76),dp(76)));
-        card.addView(label(signedInEmail.isEmpty()?"Мой ТрекБокс":signedInEmail,17,Color.WHITE,true));
-        card.addView(label(signedInEmail.isEmpty()?"Личный офлайн-плеер":"Аккаунт ТрекБокса",12,MUTED,false));
+        card.addView(label(artistSignedIn?artistGroup:"Мой ТрекБокс",17,Color.WHITE,true));
+        card.addView(label(artistSignedIn?"Исполнитель: "+artistNickname:"Слушай музыку без регистрации",12,MUTED,false));
         content.addView(card,marginBottom(0,dp(14)));
-        if (signedInEmail.isEmpty()) {
-            TextView account=action("✉  Войти или создать аккаунт");
-            account.setGravity(Gravity.CENTER);
-            account.setBackground(rounded(PANEL,dp(14)));
-            account.setPadding(dp(14),dp(15),dp(14),dp(15));
-            account.setOnClickListener(v->showAuthDialog());
-            content.addView(account,marginBottom(0,dp(14)));
-            content.addView(label("Регистрация по электронной почте. После регистрации подтверди адрес по письму.",12,MUTED,false));
+        if(!artistSignedIn) {
+            TextView register=action("♫  Стать исполнителем"); register.setGravity(Gravity.CENTER);
+            register.setBackground(rounded(PANEL,dp(14))); register.setPadding(dp(14),dp(15),dp(14),dp(15));
+            register.setOnClickListener(v->showArtistAuthDialog()); content.addView(register,marginBottom(0,dp(12)));
+            content.addView(label("Аккаунт нужен только для публикации музыки. Слушать песни можно без регистрации.",12,MUTED,false));
         } else {
-            TextView logout=action("Выйти из аккаунта");
-            logout.setOnClickListener(v->{signedInEmail="";accessToken="";showScreen("Профиль");});
+            TextView publish=action("＋  Опубликовать песню"); publish.setOnClickListener(v->toast("Форма публикации будет подключена следующим этапом.")); content.addView(publish);
+            TextView album=action("▤  Опубликовать альбом"); album.setOnClickListener(v->toast("Форма альбома будет подключена следующим этапом.")); content.addView(album);
+            TextView logout=action("Выйти из аккаунта исполнителя");
+            logout.setOnClickListener(v->{artistSignedIn=false;artistGroup="";artistNickname="";getPreferences(0).edit().remove("artist_group").remove("artist_nickname").apply();showScreen("Профиль");});
             content.addView(logout,marginBottom(0,dp(14)));
         }
         content.addView(infoRow("Всего песен на телефоне",String.valueOf(songs.size())));
@@ -234,72 +237,68 @@ public class MainActivity extends Activity {
         content.addView(infoRow("В моём плейлисте",String.valueOf(playlist.size())));
         TextView rescan=action("↻  Обновить музыкальную библиотеку"); rescan.setOnClickListener(v->{loadSongs();showScreen("Профиль");});
         content.addView(rescan,marginBottom(0,dp(12)));
-        content.addView(label("Публикация авторских песен появится следующим этапом.",11,MUTED,false));
-        content.addView(label("ТрекБокс • версия 1.2",11,MUTED,false));
+        content.addView(label("ТрекБокс • версия 1.3",11,MUTED,false));
     }
 
-    private void showAuthDialog() {
+    private void showArtistAuthDialog() {
         LinearLayout form=new LinearLayout(this); form.setOrientation(1); form.setPadding(dp(8),dp(6),dp(8),dp(2));
-        EditText email=new EditText(this); email.setSingleLine(true); email.setTextColor(Color.WHITE); email.setHintTextColor(MUTED);
-        email.setHint("Электронная почта"); email.setInputType(33); email.setBackground(rounded(PANEL,dp(12)));
-        email.setPadding(dp(12),0,dp(12),0); form.addView(email,new LinearLayout.LayoutParams(-1,dp(52)));
+        EditText group=new EditText(this); group.setSingleLine(true); group.setTextColor(Color.WHITE); group.setHintTextColor(MUTED);
+        group.setHint("Имя исполнителя или группы"); group.setBackground(rounded(PANEL,dp(12))); group.setPadding(dp(12),0,dp(12),0);
+        form.addView(group,new LinearLayout.LayoutParams(-1,dp(52)));
+        EditText nickname=new EditText(this); nickname.setSingleLine(true); nickname.setTextColor(Color.WHITE); nickname.setHintTextColor(MUTED);
+        nickname.setHint("Псевдоним исполнителя"); nickname.setBackground(rounded(PANEL,dp(12))); nickname.setPadding(dp(12),0,dp(12),0);
+        form.addView(nickname,marginBottom(dp(10),dp(8)));
         EditText password=new EditText(this); password.setSingleLine(true); password.setTextColor(Color.WHITE); password.setHintTextColor(MUTED);
-        password.setHint("Пароль (не менее 6 символов)"); password.setInputType(129); password.setBackground(rounded(PANEL,dp(12)));
-        password.setPadding(dp(12),0,dp(12),0); LinearLayout.LayoutParams pp=marginBottom(dp(10),dp(8)); form.addView(password,pp);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Аккаунт ТрекБокса").setView(form)
-            .setNegativeButton("Закрыть",null).create();
+        password.setHint("Пароль (не менее 8 символов)"); password.setInputType(129); password.setBackground(rounded(PANEL,dp(12))); password.setPadding(dp(12),0,dp(12),0);
+        form.addView(password,marginBottom(dp(10),dp(8)));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Аккаунт исполнителя").setView(form).setNegativeButton("Закрыть",null).create();
         LinearLayout buttons=new LinearLayout(this); buttons.setOrientation(1);
-        TextView register=action("Создать аккаунт");
-        TextView login=action("У меня уже есть аккаунт");
-        buttons.addView(register); buttons.addView(login);
-        form.addView(buttons);
-        register.setOnClickListener(v->{String e=email.getText().toString().trim(),p=password.getText().toString(); if(!validCredentials(e,p))return; dialog.dismiss(); authenticate(e,p,true);});
-        login.setOnClickListener(v->{String e=email.getText().toString().trim(),p=password.getText().toString(); if(!validCredentials(e,p))return; dialog.dismiss(); authenticate(e,p,false);});
+        TextView register=action("Создать аккаунт исполнителя"), login=action("У меня уже есть аккаунт");
+        buttons.addView(register); buttons.addView(login); form.addView(buttons);
+        register.setOnClickListener(v->{String g=group.getText().toString().trim(),n=nickname.getText().toString().trim(),p=password.getText().toString();if(!validArtistCredentials(g,n,p))return;dialog.dismiss();artistAuth(g,n,p,true);});
+        login.setOnClickListener(v->{String g=group.getText().toString().trim(),n=nickname.getText().toString().trim(),p=password.getText().toString();if(!validArtistCredentials(g,n,p))return;dialog.dismiss();artistAuth(g,n,p,false);});
         dialog.show();
     }
 
-    private boolean validCredentials(String email,String password) {
-        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) { toast("Проверь адрес электронной почты"); return false; }
-        if (password.length()<6) { toast("Пароль должен содержать минимум 6 символов"); return false; }
+    private boolean validArtistCredentials(String group,String nickname,String password) {
+        if(group.length()<2||nickname.length()<2){toast("Укажи имя группы и псевдоним (минимум 2 символа)");return false;}
+        if(password.length()<8){toast("Пароль должен содержать минимум 8 символов");return false;}
         return true;
     }
 
-    private void authenticate(String email,String password,boolean register) {
-        toast(register?"Создаём аккаунт…":"Выполняем вход…");
+    private void artistAuth(String group,String nickname,String password,boolean register) {
+        toast(register?"Создаём аккаунт исполнителя…":"Выполняем вход…");
         network.execute(()->{
             HttpURLConnection connection=null;
             try {
-                String endpoint=register?"/auth/v1/signup":"/auth/v1/token?grant_type=password";
-                URL url=new URL(SUPABASE_URL+endpoint);
-                connection=(HttpURLConnection)url.openConnection();
-                connection.setRequestMethod("POST"); connection.setConnectTimeout(15000); connection.setReadTimeout(15000);
-                connection.setDoOutput(true); connection.setRequestProperty("Content-Type","application/json");
-                connection.setRequestProperty("apikey",SUPABASE_KEY);
-                JSONObject body=new JSONObject(); body.put("email",email); body.put("password",password);
-                byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
-                try(OutputStream out=connection.getOutputStream()){out.write(bytes);}
-                int code=connection.getResponseCode();
-                InputStream stream=(code>=200&&code<300)?connection.getInputStream():connection.getErrorStream();
+                URL url=new URL(SUPABASE_URL+"/rest/v1/rpc/"+(register?"register_artist":"login_artist"));
+                connection=(HttpURLConnection)url.openConnection(); connection.setRequestMethod("POST");
+                connection.setConnectTimeout(15000); connection.setReadTimeout(15000); connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type","application/json"); connection.setRequestProperty("apikey",SUPABASE_KEY);
+                connection.setRequestProperty("Authorization","Bearer "+SUPABASE_KEY);
+                JSONObject body=new JSONObject(); body.put("p_group_name",group); body.put("p_nickname",nickname); body.put("p_password",password);
+                try(OutputStream out=connection.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
+                int code=connection.getResponseCode(); InputStream stream=(code>=200&&code<300)?connection.getInputStream():connection.getErrorStream();
                 StringBuilder response=new StringBuilder();
                 if(stream!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null)response.append(line);}
-                JSONObject json=new JSONObject(response.toString());
                 if(code>=200&&code<300) {
-                    String token=json.optString("access_token","");
-                    runOnUiThread(()->{
-                        if(!token.isEmpty()) {
-                            signedInEmail=email; accessToken=token; showScreen("Профиль"); toast("Ты вошёл в ТрекБокс!");
-                        } else {
-                            toast("Письмо отправлено! Подтверди почту, затем войди в аккаунт.");
-                        }
-                    });
+                    JSONObject json=new JSONObject(response.toString()); String g=json.optString("group_name",group),n=json.optString("nickname",nickname);
+                    runOnUiThread(()->{artistGroup=g;artistNickname=n;artistSignedIn=true;getPreferences(0).edit().putString("artist_group",g).putString("artist_nickname",n).apply();showScreen("Профиль");toast(register?"Аккаунт исполнителя создан!":"Вход выполнен!");});
                 } else {
-                    String message=json.optString("msg",json.optString("message",json.optString("error_description","Не удалось выполнить запрос")));
-                    runOnUiThread(()->toast(message));
+                    String message="Серверная настройка ещё не применена.";
+                    try{JSONObject json=new JSONObject(response.toString());message=json.optString("message",json.optString("details",json.optString("hint",message)));}catch(Exception ignored){}
+                    final String error=message;runOnUiThread(()->toast(error));
                 }
-            } catch(Exception ex) {
-                runOnUiThread(()->toast("Ошибка подключения. Проверь интернет и попробуй ещё раз."));
-            } finally { if(connection!=null)connection.disconnect(); }
+            } catch(Exception ex){runOnUiThread(()->toast("Ошибка подключения. Проверь интернет."));}
+            finally{if(connection!=null)connection.disconnect();}
         });
+    }
+
+    private void showMySongs() {
+        content.addView(section("Мои песни"));
+        if(!artistSignedIn){emptyState("♫","Сначала стань исполнителем","Создай аккаунт в профиле, чтобы управлять публикациями.");TextView go=action("Перейти в профиль  ›");go.setOnClickListener(v->showScreen("Профиль"));content.addView(go);return;}
+        LinearLayout card=panel();card.setPadding(dp(16),dp(16),dp(16),dp(16));card.addView(label(artistGroup,18,Color.WHITE,true));card.addView(label("Псевдоним: "+artistNickname,12,MUTED,false));content.addView(card,marginBottom(0,dp(12)));
+        emptyState("♫","Публикаций пока нет","Здесь будут песни и альбомы твоей группы.");
     }
 
     private void addSongRows(ArrayList<Song> list,boolean actions){addRowsInto(content,list,actions);}
