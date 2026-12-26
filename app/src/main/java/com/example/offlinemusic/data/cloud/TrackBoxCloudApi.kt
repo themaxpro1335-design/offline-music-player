@@ -147,8 +147,19 @@ class TrackBoxCloudApi {
         val signed = request("create_upload", JSONObject().put("bucket", bucket).put("filename", file.name).put("contentType", contentType), session)
         val path = signed.optString("path").takeIf { it.isNotBlank() }
             ?: error("Storage не вернул путь загружаемого файла")
-        val signedUrl = signed.optString("signedUrl").takeIf { it.startsWith("https://") }
-            ?: error("Storage не вернул корректную подписанную ссылку для загрузки ($bucket)")
+        check(!path.startsWith("/")) { "Storage вернул путь с начальным слешем для бакета '$bucket': $path" }
+
+        // Accept both the corrected absolute URL and the SDK's relative signedUrl shape.
+        val rawUploadUrl = signed.optString("uploadUrl").ifBlank { signed.optString("signedUrl") }
+        val signedUrl = when {
+            rawUploadUrl.startsWith("https://") || rawUploadUrl.startsWith("http://") -> rawUploadUrl
+            rawUploadUrl.startsWith("/storage/v1/") -> "$base$rawUploadUrl"
+            rawUploadUrl.startsWith("/") -> "$base/storage/v1$rawUploadUrl"
+            else -> error("Storage не вернул корректную подписанную ссылку для загрузки ($bucket)")
+        }
+        check(signedUrl.startsWith("$base/storage/v1/")) {
+            "Storage вернул ссылку без корректного /storage/v1 для бакета '$bucket'"
+        }
         val connection = (URL(signedUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "PUT"
             connectTimeout = 30000
