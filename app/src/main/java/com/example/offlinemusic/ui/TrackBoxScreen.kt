@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,11 +41,12 @@ import com.example.offlinemusic.data.repository.SongDraft
 import com.example.offlinemusic.ui.theme.TrackBoxTheme
 import java.io.File
 
-private val Night = Color(0xFF07152F)
-private val Panel = Color(0xCC14294A)
-private val Ice = Color(0xFF38BDF8)
-private val Blue = Color(0xFF2196F3)
-private val Muted = Color(0xFFB7C8DF)
+private val Night = Color(0xFF0B0B0D)
+private val Panel = Color(0xFF17171B)
+private val Ice = Color(0xFFFFCC00)
+private val Blue = Color(0xFFFFB800)
+private val Muted = Color(0xFF9A9AA2)
+private val GoldLine = Color(0x55FFCC00)
 
 @Composable
 fun TrackBoxApp(viewModel: TrackBoxViewModel = viewModel()) {
@@ -66,6 +68,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     var selectedSong by remember { mutableStateOf<SongEntity?>(null) }
     var fullPlayer by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var showThemeDialog by remember { mutableStateOf(false) }
     LaunchedEffect(playbackState.mediaId, songs) {
         val activeId = playbackState.mediaId?.toLongOrNull()
         if (activeId != null) songs.firstOrNull { it.songId == activeId }?.let { selectedSong = it }
@@ -92,7 +95,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
             )
         } else {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                Header(onRefresh = { vm.scanDeviceAudio(); tab = "Главная" })
+                Header( onSettings = { vm.scanDeviceAudio(); showThemeDialog = true })
                 Box(Modifier.weight(1f)) {
                 when (tab) {
                     "Главная" -> HomeScreen(
@@ -160,6 +163,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                 BottomNavigation(tab) { tab = it }
             }
         }
+        if (showThemeDialog) { AlertDialog(onDismissRequest = { showThemeDialog = false }, title = { Text("Оформление TrackBox") }, text = { Column { TextButton(onClick = { onTheme(false); showThemeDialog = false }) { Text("Чёрно-золотая тема", color = Ice) }; TextButton(onClick = { onTheme(true); showThemeDialog = false }) { Text("Классическая жёлтая тема", color = Ice) } } }, confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("Закрыть") } }) }
         if (!message.isNullOrBlank()) {
             Surface(
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 76.dp, start = 18.dp, end = 18.dp),
@@ -178,138 +182,52 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
 
 @Composable
 private fun WinterBackdrop() {
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF07152F), Color(0xFF0D2850), Color(0xFF071A32))))
-        val w = size.width
-        val h = size.height
-        drawCircle(Color(0x2238BDF8), w * .62f, androidx.compose.ui.geometry.Offset(w * .52f, h * .18f))
-        for (i in 0 until 70) {
-            val x = ((i * 151 + 29) % 991) / 991f * w
-            val y = ((i * 83 + 17) % 977) / 977f * h
-            val r = if (i % 3 == 0) 2.2f else 1.2f
-            drawCircle(Color(0x99DAEFFF), r, androidx.compose.ui.geometry.Offset(x, y))
-            if (i % 9 == 0) {
-                drawLine(Color(0x557EC8F4), androidx.compose.ui.geometry.Offset(x - 5, y), androidx.compose.ui.geometry.Offset(x + 5, y), 1f)
-                drawLine(Color(0x557EC8F4), androidx.compose.ui.geometry.Offset(x, y - 5), androidx.compose.ui.geometry.Offset(x, y + 5), 1f)
-            }
-        }
-        for (side in 0..1) for (i in 0..5) {
-            val x = if (side == 0) 0f else w
-            val y = h * (.35f + i * .105f)
-            val width = w * (.12f + i * .012f)
-            val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(x, y - width)
-                lineTo(x + if (side == 0) width else -width, y + width * .55f)
-                lineTo(x, y + width * .28f)
-                lineTo(x + if (side == 0) width * .72f else -width * .72f, y + width * 1.2f)
-                close()
-            }
-            drawPath(path, Color(0xFF102B50))
-        }
-    }
+ Canvas(Modifier.fillMaxSize()) { drawRect(Brush.verticalGradient(listOf(Color(0xFF0B0B0D),Color(0xFF151318),Color(0xFF09090B)))); drawCircle(Color(0x12FFCC00),size.width*.72f,androidx.compose.ui.geometry.Offset(size.width*.85f,size.height*.18f)) }
 }
-
 @Composable
-private fun Header(onRefresh: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(70.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(15.dp))
-                .background(Brush.linearGradient(listOf(Ice, Color(0xFF4659D9)))),
-            contentAlignment = Alignment.Center
-        ) { Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
-        Column(Modifier.weight(1f).padding(start = 9.dp)) {
-            Text("ТрекБокс", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text("ТВОЯ МУЗЫКА • ОФЛАЙН", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        }
-        IconButton(onClick = onRefresh) {
-            Icon(Icons.Default.Refresh, "Обновить музыку", tint = Ice, modifier = Modifier.size(28.dp))
-        }
-    }
+private fun Header(onSearch:()->Unit,onSettings:()->Unit) {
+ Row(Modifier.fillMaxWidth().height(76.dp),verticalAlignment=Alignment.CenterVertically) {
+  Canvas(Modifier.size(38.dp)) { listOf(.42f,.72f,1f,.62f,.86f).forEachIndexed { i,h -> drawRoundRect(Color(0xFFFFCC00),androidx.compose.ui.geometry.Offset(size.width*i*.21f,size.height*(1-h)/2),androidx.compose.ui.geometry.Size(size.width*.13f,size.height*h),androidx.compose.ui.geometry.CornerRadius(5f)) } }
+  Column(Modifier.weight(1f).padding(start=10.dp)) { Text("ТрекБокс",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold); Text("Офлайн • Моя музыка",color=Muted,fontSize=11.sp) }
+  IconButton(onClick=onSearch) { Icon(Icons.Default.Search,"Поиск",tint=Color.White) }; IconButton(onClick=onSettings) { Icon(Icons.Default.Settings,"Настройки",tint=Color.White) }
+ }
 }
-
 @Composable
-private fun HomeScreen(
-    songs: List<SongEntity>,
-    favorites: List<SongEntity>,
-    onAll: () -> Unit,
-    onFavorites: () -> Unit,
-    onPlaylist: () -> Unit,
-    onSearch: () -> Unit,
-    onWave: () -> Unit,
-    onPlay: (SongEntity) -> Unit,
-    onFavorite: (SongEntity) -> Unit
-) {
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xE6224774), Color(0xE6102448), Color(0xE60B1732))))
-                        .padding(18.dp)
-                ) {
-                    Column {
-                        Text("ТВОЯ МУЗЫКА. ТВОИ ПРАВИЛА.", color = Ice, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text("Включай любимое", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                        Text("Вся музыка с телефона — в одном месте.", color = Color(0xFFE0ECFA), fontSize = 12.sp)
-                        Spacer(Modifier.height(14.dp))
-                        Button(onClick = onWave, colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Night)) {
-                            Icon(Icons.Default.Shuffle, null)
-                            Spacer(Modifier.width(7.dp))
-                            Text("Моя волна", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-            item { Text("Моя музыка", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    MusicTile("♫", "Все песни", songs.size.toString() + " треков", onAll, Modifier.weight(1f))
-                    MusicTile("♥", "Избранное", favorites.size.toString() + " треков", onFavorites, Modifier.weight(1f))
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    MusicTile("▤", "Плейлист", "Твоя подборка", onPlaylist, Modifier.weight(1f))
-                    MusicTile("⌕", "Поиск", "Найти песню", onSearch, Modifier.weight(1f))
-                }
-            }
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Недавно добавленные", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    Text("Все", color = Ice, modifier = Modifier.clickable(onClick = onAll))
-                }
-            }
-            if (songs.isEmpty()) item {
-                EmptyCard("♫", "Музыка пока не найдена", "Добавь песни через Профиль или выбери аудиофайл для публикации.")
-            }
-            items(songs.take(6), key = { it.songId }) { song ->
-                SongRow(song, favorites.any { it.songId == song.songId }, { onPlay(song) }, { onFavorite(song) })
-            }
-        }
+private fun HomeScreen(songs:List<SongEntity>,favorites:List<SongEntity>,onAll:()->Unit,onFavorites:()->Unit,onPlaylist:()->Unit,onWave:()->Unit,onPlay:(SongEntity)->Unit,onFavorite:(SongEntity)->Unit) {
+ var page by remember { mutableIntStateOf(0) }
+ LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
+  item {
+   Column {
+    Box(Modifier.fillMaxWidth().height(205.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF292214),Color(0xFF111014),Color(0xFF08090C)))).clickable{onWave()}) {
+     Canvas(Modifier.fillMaxSize()) {
+      val w=size.width; val h=size.height
+      drawCircle(Color(0xFFFFE6A0),w*.105f,androidx.compose.ui.geometry.Offset(w*.78f,h*.24f))
+      for(i in 0..14){val x=i*w/14f;val y=h*.68f;val p=androidx.compose.ui.graphics.Path().apply{moveTo(x,y-h*.18f);lineTo(x-w*.06f,y+h*.15f);lineTo(x+w*.06f,y+h*.15f);close()};drawPath(p,Color(0xFF07100D))}
+      val house=androidx.compose.ui.graphics.Path().apply{moveTo(w*.70f,h*.78f);lineTo(w*.84f,h*.62f);lineTo(w*.98f,h*.78f);lineTo(w*.98f,h);lineTo(w*.70f,h);close()};drawPath(house,Color(0xFF3B2617))
+      drawRect(Color(0xFFFFC45B),androidx.compose.ui.geometry.Offset(w*.75f,h*.83f),androidx.compose.ui.geometry.Size(w*.05f,h*.08f));drawRect(Color(0xFFFFC45B),androidx.compose.ui.geometry.Offset(w*.87f,h*.83f),androidx.compose.ui.geometry.Size(w*.05f,h*.08f))
+      val wave=androidx.compose.ui.graphics.Path().apply{moveTo(0f,h*.92f);for(i in 0..100)lineTo(w*i/100f,h*(.92f+.025f*kotlin.math.sin(i*.4f)))}
+      drawPath(wave,Color(0xFFFFCC00),style=androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+     }
+     Column(Modifier.align(Alignment.CenterStart).padding(start=18.dp,end=125.dp)){Text("♡",color=Ice,fontSize=27.sp);Text(if(page==0)"Твоя музыка\nвсегда с тобой" else if(page==1)"Твой ритм.\nТвои моменты" else "Зима звучит\nпо-особенному",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold,lineHeight=27.sp);Text("МОЯ ВОЛНА",color=Ice,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)}
     }
+    Row(Modifier.fillMaxWidth().padding(top=9.dp),horizontalArrangement=Arrangement.Center){repeat(3){i->Box(Modifier.padding(horizontal=4.dp).size(if(i==page)18.dp else 6.dp,6.dp).clip(CircleShape).background(if(i==page)Ice else Color.DarkGray).clickable{page=i})}}
+   }
+  }
+  item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Моя музыка",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));Text("Все  ›",color=Ice,modifier=Modifier.clickable(onClick=onAll))} }
+  item { Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){MusicTile("♫","Все песни",songs.size.toString()+" треков",onAll,Modifier.weight(1f));MusicTile("♡","Избранное",favorites.size.toString()+" треков",onFavorites,Modifier.weight(1f))} }
+  item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Недавно добавленные",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));Text("Все  ›",color=Ice,modifier=Modifier.clickable(onClick=onAll))} }
+  if(songs.isEmpty()) item { EmptyCard("♫","Музыка пока не найдена","Добавь песни через Профиль или выбери аудиофайл.") }
+  item { LazyRow(horizontalArrangement=Arrangement.spacedBy(11.dp)){items(songs.take(12),key={it.songId}){song->
+   Column(Modifier.width(112.dp)){Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(15.dp)).background(Color(0xFF302817))){
+    if(song.coverPath!=null)AsyncImage(File(song.coverPath),null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop) else Icon(Icons.Default.MusicNote,null,tint=Ice,modifier=Modifier.align(Alignment.Center).size(38.dp))
+    FilledIconButton(onClick={onPlay(song)},modifier=Modifier.align(Alignment.BottomEnd).padding(6.dp).size(34.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White,contentColor=Color.Black)){Icon(Icons.Default.PlayArrow,null)}
+   };Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f).clickable{onPlay(song)}.padding(top=5.dp)){Text(song.title,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1);Text(song.artistName,color=Muted,fontSize=10.sp,maxLines=1)};IconButton(onClick={onFavorite(song)},modifier=Modifier.size(27.dp)){Icon(Icons.Default.MoreVert,null,tint=Muted)}}}
+  }}}
+ }
 }
-
 @Composable
-private fun MusicTile(icon: String, title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.height(88.dp).clickable(onClick = onClick),
-        color = Panel,
-        shape = RoundedCornerShape(17.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x332D83C5))
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(icon, color = Ice, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(subtitle, color = Muted, fontSize = 10.sp)
-            }
-        }
-    }
+private fun MusicTile(icon:String,title:String,subtitle:String,onClick:()->Unit,modifier:Modifier=Modifier) {
+ Surface(modifier.height(91.dp).clickable(onClick=onClick),color=Panel,shape=RoundedCornerShape(17.dp),border=androidx.compose.foundation.BorderStroke(1.dp,GoldLine),shadowElevation=5.dp){Row(Modifier.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){Text(icon,color=Ice,fontSize=27.sp,fontWeight=FontWeight.Bold);Column(Modifier.weight(1f).padding(start=9.dp)){Text(title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text(subtitle,color=Muted,fontSize=10.sp)};Text("›",color=Ice,fontSize=23.sp)}}
 }
 
 @Composable
@@ -401,42 +319,15 @@ private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onF
 }
 
 @Composable
-private fun MiniPlayer(
-    song: SongEntity,
-    playing: Boolean,
-    onOpen: () -> Unit,
-    onPlay: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    progress: Float
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp).clickable(onClick = onOpen),
-        color = Color(0xF21A3558),
-        shape = RoundedCornerShape(17.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x5538BDF8)),
-        shadowElevation = 8.dp
-    ) {
-        Column(Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (song.coverPath != null) AsyncImage(File(song.coverPath), null, Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)))
-                else Box(Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF23466D)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.MusicNote, null, tint = Ice)
-                }
-                Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
-                    Text(song.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, fontSize = 13.sp)
-                    Text(song.artistName, color = Muted, fontSize = 10.sp, maxLines = 1)
-                }
-                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, null, tint = Color.White) }
-                FilledIconButton(onClick = onPlay, colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ice, contentColor = Night)) {
-                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null)
-                }
-                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, null, tint = Color.White) }
-            }
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(2.dp).clip(CircleShape),
-                color = Ice, trackColor = Color(0x5538BDF8))
-        }
-    }
+private fun MiniPlayer(song:SongEntity,playing:Boolean,onOpen:()->Unit,onPlay:()->Unit,onPrevious:()->Unit,onNext:()->Unit,progress:Float) {
+ Surface(Modifier.fillMaxWidth().padding(bottom=7.dp).clickable(onClick=onOpen),color=Color(0xF817171B),shape=RoundedCornerShape(20.dp),border=androidx.compose.foundation.BorderStroke(1.dp,GoldLine),shadowElevation=9.dp){
+  Column(Modifier.padding(horizontal=12.dp,vertical=9.dp)){
+   Row(verticalAlignment=Alignment.CenterVertically){if(song.coverPath!=null)AsyncImage(File(song.coverPath),null,Modifier.size(42.dp).clip(RoundedCornerShape(9.dp))) else Icon(Icons.Default.MusicNote,null,tint=Ice);Column(Modifier.weight(1f).padding(horizontal=9.dp)){Text(song.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp,maxLines=1);Text(song.artistName,color=Muted,fontSize=10.sp,maxLines=1)};Icon(Icons.Default.FavoriteBorder,null,tint=Ice);IconButton(onClick=onOpen){Icon(Icons.Default.MoreVert,null,tint=Muted)}}
+   LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),color=Ice,trackColor=Color(0xFF49433A))
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("0:00",color=Muted,fontSize=9.sp);Text(" ",color=Muted,fontSize=9.sp)}
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){IconButton(onClick={}){Icon(Icons.Default.Shuffle,null,tint=Muted)};IconButton(onClick=onPrevious){Icon(Icons.Default.SkipPrevious,null,tint=Color.White)};FilledIconButton(onClick=onPlay,modifier=Modifier.size(47.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Ice,contentColor=Color.Black)){Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null)};IconButton(onClick=onNext){Icon(Icons.Default.SkipNext,null,tint=Color.White)};IconButton(onClick={}){Icon(Icons.Default.Repeat,null,tint=Muted)}}
+  }
+ }
 }
 
 @Composable
@@ -511,26 +402,9 @@ private fun FullPlayer(
 }
 
 @Composable
-private fun BottomNavigation(selected: String, onSelect: (String) -> Unit) {
-    val tabs = listOf(
-        Triple("Главная", Icons.Default.Home, "Главная"),
-        Triple("Плейлисты", Icons.Default.QueueMusic, "Плейлисты"),
-        Triple("Избранное", Icons.Default.Favorite, "Избранное"),
-        Triple("Профиль", Icons.Default.Person, "Профиль"),
-        Triple("Поиск", Icons.Default.Search, "Поиск")
-    )
-    NavigationBar(containerColor = Color(0xF20A1D36), contentColor = Color.White, tonalElevation = 0.dp) {
-        tabs.forEach { (label, icon, key) ->
-            NavigationBarItem(
-                selected = selected == key,
-                onClick = { onSelect(key) },
-                icon = { Icon(icon, null) },
-                label = { Text(label, fontSize = 9.sp, maxLines = 1) },
-                colors = NavigationBarItemDefaults.colors(selectedIconColor = Ice, selectedTextColor = Ice,
-                    indicatorColor = Color(0x332D83C5), unselectedIconColor = Muted, unselectedTextColor = Muted)
-            )
-        }
-    }
+private fun BottomNavigation(selected:String,onSelect:(String)->Unit){
+ val tabs=listOf(Triple("Главная",Icons.Default.Home,"Главная"),Triple("Плейлисты",Icons.Default.QueueMusic,"Плейлисты"),Triple("Избранное",Icons.Default.Favorite,"Избранное"),Triple("Профиль",Icons.Default.Person,"Профиль"))
+ Surface(Modifier.fillMaxWidth().padding(bottom=5.dp),color=Color(0xF21A1918),shape=RoundedCornerShape(28.dp),border=androidx.compose.foundation.BorderStroke(1.dp,GoldLine),shadowElevation=8.dp){Row(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=5.dp)){tabs.forEach{(label,icon,key)->val active=selected==key;Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).clickable{onSelect(key)}.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(icon,null,tint=if(active)Ice else Muted,modifier=Modifier.size(21.dp));Text(label,color=if(active)Ice else Muted,fontSize=9.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)}}}}
 }
 
 @Composable
