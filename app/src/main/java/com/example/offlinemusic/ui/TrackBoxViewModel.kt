@@ -81,6 +81,20 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setShuffle(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { playback.setShuffle(enabled) }
+                .onFailure { _message.value = it.message ?: "Не удалось изменить перемешивание" }
+        }
+    }
+
+    fun setRepeat(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { playback.setRepeat(enabled) }
+                .onFailure { _message.value = it.message ?: "Не удалось изменить повтор" }
+        }
+    }
+
     fun nextTrack() { viewModelScope.launch { runCatching { playback.skipNext() } } }
     fun previousTrack() { viewModelScope.launch { runCatching { playback.skipPrevious() } } }
     fun dismissMessage() { _message.value = null }
