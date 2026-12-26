@@ -27,6 +27,9 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     val albums = repository.allAlbums.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val playlists = repository.allPlaylists.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val _performerName = MutableStateFlow<String?>(null)
+    val performerName: StateFlow<String?> = _performerName.asStateFlow()
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -35,6 +38,10 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     fun addSong(artistId: Long, draft: SongDraft) = runRepositoryAction { repository.addSong(artistId, draft) }
     fun addAlbum(artistId: Long, draft: AlbumDraft) = runRepositoryAction { repository.addAlbum(artistId, draft) }
     fun createPlaylist(title: String) = runRepositoryAction { repository.createPlaylist(title) }
+
+    fun loadPerformerName(artistId: Long?) {
+        viewModelScope.launch { _performerName.value = artistId?.let { repository.performerName(it) } }
+    }
 
     fun scanDeviceAudio() {
         viewModelScope.launch {
