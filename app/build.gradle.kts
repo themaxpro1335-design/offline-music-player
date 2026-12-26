@@ -17,6 +17,12 @@ android {
         versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Public client configuration: the publishable key is protected by Supabase RLS.
+        val supabaseUrl = providers.environmentVariable("SUPABASE_URL").orElse("").get()
+        val supabasePublishableKey = providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY").orElse("").get()
+        buildConfigField("String", "SUPABASE_URL", "\"${supabaseUrl}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${supabasePublishableKey}\"")
     }
 
     buildFeatures {
