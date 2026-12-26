@@ -35,6 +35,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.example.offlinemusic.data.local.entity.SongEntity
+import com.example.offlinemusic.data.cloud.CloudSong
+import com.example.offlinemusic.data.cloud.CloudAlbum
+import com.example.offlinemusic.data.cloud.TrackBoxCloudApi
 import com.example.offlinemusic.data.repository.AlbumDraft
 import com.example.offlinemusic.data.repository.AlbumTrackDraft
 import com.example.offlinemusic.data.repository.SongDraft
@@ -59,6 +62,8 @@ fun TrackBoxApp(viewModel: TrackBoxViewModel = viewModel()) {
 @Composable
 private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Boolean) -> Unit) {
     val songs by vm.songs.collectAsStateWithLifecycle()
+    val cloudSongs by vm.cloudSongs.collectAsStateWithLifecycle()
+    val cloudAlbums by vm.cloudAlbums.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
@@ -69,6 +74,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     var fullPlayer by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var showThemeDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(tab) { if (tab == "Общий каталог") vm.refreshCloudCatalog() }
     LaunchedEffect(playbackState.mediaId, songs) {
         val activeId = playbackState.mediaId?.toLongOrNull()
         if (activeId != null) songs.firstOrNull { it.songId == activeId }?.let { selectedSong = it }
@@ -128,6 +134,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onFavorite = vm::toggleFavorite
                     )
                     "Плейлисты" -> PlaylistScreen(playlists.map { it.title }, vm)
+                    "Общий каталог" -> CloudCatalogScreen(cloudSongs, cloudAlbums, vm::refreshCloudCatalog, vm::downloadCloudSong)
                     "Профиль" -> ProfileScreen(
                         sessionId = session.artistId,
                         nickname = session.nickname.orEmpty(),
@@ -435,8 +442,69 @@ private fun FullPlayer(
 
 @Composable
 private fun BottomNavigation(selected:String,onSelect:(String)->Unit){
- val tabs=listOf(Triple("Главная",Icons.Default.Home,"Главная"),Triple("Плейлисты",Icons.Default.QueueMusic,"Плейлисты"),Triple("Избранное",Icons.Default.Favorite,"Избранное"),Triple("Профиль",Icons.Default.Person,"Профиль"))
+ val tabs=listOf(Triple("Главная",Icons.Default.Home,"Главная"),Triple("Общий каталог",Icons.Default.CloudDownload,"Общий каталог"),Triple("Плейлисты",Icons.Default.QueueMusic,"Плейлисты"),Triple("Избранное",Icons.Default.Favorite,"Избранное"),Triple("Профиль",Icons.Default.Person,"Профиль"))
  Surface(Modifier.fillMaxWidth().padding(bottom=5.dp),color=Color(0xF21A1918),shape=RoundedCornerShape(28.dp),border=androidx.compose.foundation.BorderStroke(1.dp,GoldLine),shadowElevation=8.dp){Row(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=5.dp)){tabs.forEach{(label,icon,key)->val active=selected==key;Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).clickable{onSelect(key)}.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){Icon(icon,null,tint=if(active)Ice else Muted,modifier=Modifier.size(21.dp));Text(label,color=if(active)Ice else Muted,fontSize=9.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)}}}}
+}
+
+@Composable
+private fun CloudCatalogScreen(
+    songs: List<CloudSong>,
+    albums: List<CloudAlbum>,
+    onRefresh: () -> Unit,
+    onDownload: (CloudSong) -> Unit
+) {
+    val api = remember { TrackBoxCloudApi() }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Общий каталог", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Музыка сообщества TrackBox", color = Muted, fontSize = 11.sp)
+            }
+            IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Обновить каталог", tint = Ice) }
+        }
+        if (albums.isNotEmpty()) {
+            Text("Альбомы • ${albums.size}", color = Ice, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 7.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                items(albums, key = { it.id }) { album ->
+                    Surface(color = Panel, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), modifier = Modifier.width(145.dp)) {
+                        Column(Modifier.padding(10.dp)) {
+                            if (album.coverPath != null) AsyncImage(api.publicUrl("covers", album.coverPath), null, Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            else Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF292214)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Album, null, tint = Ice, modifier = Modifier.size(34.dp)) }
+                            Text(album.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                            Text(album.artistName, color = Muted, fontSize = 10.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Песни", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("${songs.size} треков", color = Muted, fontSize = 11.sp)
+        }
+        if (songs.isEmpty()) {
+            EmptyCard("♫", "Пока нет опубликованных песен", "Загляни позже — новые треки появятся здесь.")
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
+            items(songs, key = { it.id }) { song ->
+                Surface(color = Panel, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (song.coverPath != null) AsyncImage(api.publicUrl("covers", song.coverPath), null, Modifier.size(58.dp).clip(RoundedCornerShape(11.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        else Box(Modifier.size(58.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF302817)), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice, modifier = Modifier.size(27.dp)) }
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text(song.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(song.artistName, color = Muted, fontSize = 11.sp, maxLines = 1)
+                            if (song.isReupload && !song.originalAuthor.isNullOrBlank()) Text("Оригинал: ${song.originalAuthor}", color = Ice, fontSize = 9.sp, maxLines = 1)
+                        }
+                        FilledTonalButton(onClick = { onDownload(song) }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFF332A16), contentColor = Ice), contentPadding = PaddingValues(horizontal = 9.dp, vertical = 7.dp)) {
+                            Icon(Icons.Default.Download, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Скачать", fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -529,7 +597,7 @@ private fun ProfileScreen(
                     TextButton(onClick = { isRegister = !isRegister }) {
                         Text(if (isRegister) "Уже есть аккаунт? Войти" else "Создать новый аккаунт", color = Ice)
                     }
-                    Text("Регистрация работает полностью офлайн. Email не требуется.", color = Muted, fontSize = 11.sp)
+                    Text("Аккаунт TrackBox • пароль от 8 символов. Публикации будут доступны в общем каталоге.", color = Muted, fontSize = 11.sp)
                 }
             } else {
                 item {
