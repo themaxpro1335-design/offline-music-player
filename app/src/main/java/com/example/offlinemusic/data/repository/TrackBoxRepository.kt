@@ -288,7 +288,15 @@ class TrackBoxRepository(context: Context) {
     suspend fun songsForIds(ids: List<Long>): List<SongEntity> =
         if (ids.isEmpty()) emptyList() else songs.findByIds(ids)
 
-    private fun audioMime(file: File): String = when (file.extension.lowercase()) {\n        "mp3" -> "audio/mpeg"; "m4a", "mp4" -> "audio/mp4"; "wav" -> "audio/wav"; "ogg" -> "audio/ogg"; "flac" -> "audio/flac"; "aac" -> "audio/aac"; else -> "application/octet-stream"\n    }\n\n    private fun imageMime(file: File): String = when (file.extension.lowercase()) {\n        "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; else -> "image/jpeg"\n    }\n\n    private fun passwordHash(password: String, salt: ByteArray): String {
+    private fun audioMime(file: File): String = when (file.extension.lowercase()) {
+        "mp3" -> "audio/mpeg"; "m4a", "mp4" -> "audio/mp4"; "wav" -> "audio/wav"; "ogg" -> "audio/ogg"; "flac" -> "audio/flac"; "aac" -> "audio/aac"; else -> "application/octet-stream"
+    }
+
+    private fun imageMime(file: File): String = when (file.extension.lowercase()) {
+        "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; else -> "image/jpeg"
+    }
+
+    private fun passwordHash(password: String, salt: ByteArray): String {
         val spec = PBEKeySpec(password.toCharArray(), salt, 120_000, 256)
         return try {
             SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
