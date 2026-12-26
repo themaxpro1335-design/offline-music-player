@@ -82,9 +82,11 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
                     return@runCatching
                 }
                 val audioFile = File(getApplication<Application>().filesDir, "tracks/cloud_" + song.id + ".audio")
+                audioFile.parentFile?.mkdirs()
                 withContext(Dispatchers.IO) { cloud.download(cloud.publicUrl("tracks", song.audioPath), audioFile) }
                 val coverFile = song.coverPath?.let { path ->
                     val file = File(getApplication<Application>().filesDir, "covers/cloud_" + song.id + ".img")
+                    file.parentFile?.mkdirs()
                     withContext(Dispatchers.IO) { cloud.download(cloud.publicUrl("covers", path), file) }
                     file
                 }
