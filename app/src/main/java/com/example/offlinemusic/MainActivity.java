@@ -7,6 +7,9 @@ import android.content.ContentUris;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
@@ -23,6 +26,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.FrameLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -46,7 +50,7 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_AUDIO = 100;
-    private static final int BG = Color.rgb(8,8,11), PANEL = Color.rgb(27,25,32);
+    private static final int BG = 0xFF07152F, PANEL = 0xCC14294A;
     private static final int YELLOW = Color.rgb(255,214,0), MUTED = Color.rgb(166,162,176);
     private final ArrayList<Song> songs = new ArrayList<>();
     private final Set<Long> favorites = new HashSet<>(), playlist = new HashSet<>();
@@ -89,7 +93,7 @@ public class MainActivity extends Activity {
     }
 
     private void buildShell() {
-        root = new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(BG);
+        root = new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(Color.TRANSPARENT);
         root.setPadding(dp(16),dp(5),dp(16),dp(4));
         root.addView(makeHeader(), new LinearLayout.LayoutParams(-1,dp(62)));
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); scroll.setClipToPadding(false);
@@ -97,12 +101,12 @@ public class MainActivity extends Activity {
         scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         playerCard = makePlayer(); root.addView(playerCard,new LinearLayout.LayoutParams(-1,dp(126)));
         nav = makeNav(); root.addView(nav,new LinearLayout.LayoutParams(-1,dp(58)));
-        setContentView(root); showScreen("Главная");
+        FrameLayout stage = new FrameLayout(this);\n        stage.addView(new WinterBackdrop(this), new FrameLayout.LayoutParams(-1,-1));\n        stage.addView(root, new FrameLayout.LayoutParams(-1,-1));\n        setContentView(stage); showScreen("Главная");
     }
 
     private View makeHeader() {
         LinearLayout h=new LinearLayout(this); h.setGravity(Gravity.CENTER_VERTICAL);
-        TextView icon=label("🎧",30,Color.WHITE,true); icon.setGravity(Gravity.CENTER); icon.setBackground(gradient(new int[]{0xFF7C3AED,0xFF2563EB},dp(16))); h.addView(icon,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        TextView icon=label("🎧",30,Color.WHITE,true); icon.setGravity(Gravity.CENTER); icon.setBackground(gradient(new int[]{0xFF35B9FF,0xFF4659D9},dp(16))); h.addView(icon,new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout brand=new LinearLayout(this); brand.setOrientation(1); brand.setPadding(dp(7),0,0,0);
         brand.addView(label("ТрекБокс",24,Color.WHITE,true)); brand.addView(label("ТВОЯ МУЗЫКА • ОФЛАЙН",9,MUTED,true));
         h.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
@@ -125,7 +129,7 @@ public class MainActivity extends Activity {
 
     private void showHome() {
         LinearLayout hero=panel(); hero.setPadding(dp(18),dp(17),dp(18),dp(16));
-        hero.setBackground(gradient(new int[]{0xFF49320A,0xFF21160C,0xFF21152D},dp(22)));
+        hero.setBackground(gradient(new int[]{0xE6224774,0xE6102448,0xE60B1732},dp(22)));
         hero.addView(label("ТВОЯ МУЗЫКА. ТВОИ ПРАВИЛА.",11,YELLOW,true));
         hero.addView(label("Включай любимое",25,Color.WHITE,true));
         hero.addView(label("Вся музыка с телефона — в одном месте.",13,0xFFE0DCE6,false));
@@ -443,8 +447,8 @@ public class MainActivity extends Activity {
     private void next(){if(!songs.isEmpty())playSong((currentIndex+1+ songs.size())%songs.size());}
     private void previous(){if(player!=null&&player.getCurrentPosition()>3000)player.seekTo(0);else if(!songs.isEmpty())playSong((currentIndex<=0?songs.size()-1:currentIndex-1));}
 
-    private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setBackground(rounded(PANEL,dp(18)));return l;}
-    private View tile(String ic,String title,String sub,Runnable action){LinearLayout l=panel();l.setPadding(dp(11),dp(9),dp(7),dp(8));TextView a=label(ic,25,Color.WHITE,true);a.setGravity(Gravity.CENTER);int[] colors=title.equals("Все песни")?new int[]{0xFF7C3AED,0xFF2563EB}:title.equals("Избранное")?new int[]{0xFFEC4899,0xFF9333EA}:title.equals("Плейлист")?new int[]{0xFF06B6D4,0xFF2563EB}:new int[]{0xFFF59E0B,0xFFEA580C};a.setBackground(gradient(colors,dp(13)));l.addView(a,new LinearLayout.LayoutParams(dp(42),dp(38)));TextView name=label(title,14,Color.WHITE,true);name.setPadding(0,dp(4),0,0);l.addView(name);l.addView(label(sub,10,MUTED,false));l.setOnClickListener(v->action.run());return l;}
+    private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setBackground(gradient(new int[]{0xD91B3B63,0xD9102442},dp(18)));return l;}
+    private View tile(String ic,String title,String sub,Runnable action){LinearLayout l=panel();l.setPadding(dp(11),dp(9),dp(7),dp(8));TextView a=label(ic,27,Color.WHITE,true);a.setGravity(Gravity.CENTER);int[] colors=title.equals("Все песни")?new int[]{0xFF36B9F6,0xFF315EDB}:title.equals("Избранное")?new int[]{0xFFFF6C9B,0xFF9B55DB}:title.equals("Плейлист")?new int[]{0xFF36D4D0,0xFF2868C9}:new int[]{0xFFFFC45B,0xFFEA7A35};a.setBackground(gradient(colors,dp(14)));l.addView(a,new LinearLayout.LayoutParams(dp(46),dp(42)));TextView name=label(title,14,Color.WHITE,true);name.setPadding(0,dp(4),0,0);l.addView(name);l.addView(label(sub,10,0xFFD4E5FF,false));l.setOnClickListener(v->action.run());return l;}
     private View section(String s){TextView t=label(s,21,Color.WHITE,true);t.setPadding(dp(2),dp(5),0,dp(9));return t;}
     private void emptyState(String ic,String title,String desc){LinearLayout e=panel();e.setGravity(Gravity.CENTER);e.setPadding(dp(16),dp(22),dp(16),dp(22));e.addView(label(ic,34,YELLOW,true));e.addView(label(title,16,Color.WHITE,true));e.addView(label(desc,12,MUTED,false));content.addView(e,marginBottom(0,dp(10)));}
     private TextView action(String s){TextView t=label(s,14,YELLOW,true);t.setPadding(0,dp(12),0,0);return t;}
@@ -453,7 +457,7 @@ public class MainActivity extends Activity {
     private LinearLayout.LayoutParams marginBottom(int top,int bottom){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=top;p.bottomMargin=bottom;return p;}
     private TextView control(String s,int z){TextView t=label(s,z,Color.WHITE,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(8),0,dp(8),0);return t;}
     private TextView label(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
-    private GradientDrawable rounded(int c,int r){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(r);return d;}
+    private class WinterBackdrop extends View {\n        private final Paint p = new Paint(3);\n        WinterBackdrop(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}\n        @Override protected void onDraw(Canvas c){\n            super.onDraw(c); float w=getWidth(),h=getHeight();\n            c.drawColor(0xFF07152F);\n            p.setColor(0xFF0D2850); c.drawCircle(w*.52f,h*.18f,w*.62f,p);\n            p.setColor(0xFFB8D9FF); for(int i=0;i<42;i++){float x=((i*73)%997)/997f*w;float y=((i*137)%911)/911f*h*.68f;float r=(i%3==0)?dp(1.5f):dp(0.8f);c.drawCircle(x,y,r,p);}\n            p.setColor(0xFF102B50); for(int side=0;side<2;side++){float x=side==0?0:w; for(int i=0;i<7;i++){float baseY=h*(.34f+i*.095f);float width=w*(.12f+i*.012f);Path tree=new Path();tree.moveTo(x,baseY-width*.95f);tree.lineTo(x+(side==0?width:-width),baseY+width*.55f);tree.lineTo(x,baseY+width*.3f);tree.lineTo(x+(side==0?width*.72f:-width*.72f),baseY+width*1.25f);tree.lineTo(x,baseY+width*.95f);tree.close();c.drawPath(tree,p);}}\n            p.setColor(0xFF173B65); for(int i=0;i<9;i++){float x=(i*127%997)/997f*w;float y=h*(.52f+(i%4)*.1f);Path t=new Path();t.moveTo(x,y-dp(72));t.lineTo(x-dp(34),y+dp(12));t.lineTo(x+dp(34),y+dp(12));t.close();c.drawPath(t,p);}\n            p.setColor(0xFFDAEFFF); p.setStrokeWidth(dp(1.2f)); for(int i=0;i<65;i++){float x=((i*151+29)%991)/991f*w;float y=((i*83+17)%977)/977f*h;float r=dp(1.2f+(i%3)*.5f);c.drawCircle(x,y,r,p);if(i%5==0){c.drawLine(x-r*2,y,x+r*2,y,p);c.drawLine(x,y-r*2,x,y+r*2,p);}}\n            p.setColor(0xFF071A32); c.drawRect(0,h*.88f,w,h,p);\n        }\n    }\n    private GradientDrawable rounded(int c,int r){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(r);return d;}
     private GradientDrawable gradient(int[] c,int r){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.BL_TR,c);d.setCornerRadius(r);return d;}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
