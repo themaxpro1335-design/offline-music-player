@@ -203,11 +203,14 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             val token = session.value.cloudToken ?: run { _message.value = "Войди в аккаунт исполнителя заново"; return@launch }
             runCatching {
                 withContext(Dispatchers.IO) {
-                    if (publication.isAlbum) cloud.deleteAlbum(publication.id, token)
+                    val result = if (publication.isAlbum) cloud.deleteAlbum(publication.id, token)
                     else cloud.deleteSong(publication.id, token)
+                    result.optString("cleanupWarning").takeIf { it.isNotBlank() && it != "null" }
                 }
-            }.onSuccess {
-                _message.value = if (publication.isAlbum) "Альбом удалён из общего каталога" else "Песня удалена из общего каталога"
+            }.onSuccess { warning ->
+                _message.value = if (warning == null) {
+                    if (publication.isAlbum) "Альбом удалён из общего каталога" else "Песня удалена из общего каталога"
+                } else "Публикация удалена, но файлы Storage очищены не полностью: $warning"
                 loadMyPublications()
                 refreshCloudCatalog()
             }.onFailure { _message.value = it.message ?: "Не удалось удалить публикацию" }
