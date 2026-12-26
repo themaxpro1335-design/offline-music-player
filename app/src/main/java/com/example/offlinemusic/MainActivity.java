@@ -4,7 +4,6 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ContentUris;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -13,407 +12,285 @@ import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_AUDIO = 100;
-    private static final int BG = Color.rgb(8, 8, 11);
-    private static final int PANEL = Color.rgb(27, 25, 32);
-    private static final int YELLOW = Color.rgb(255, 214, 0);
-    private static final int MUTED = Color.rgb(166, 162, 176);
-
+    private static final int BG = Color.rgb(8,8,11), PANEL = Color.rgb(27,25,32);
+    private static final int YELLOW = Color.rgb(255,214,0), MUTED = Color.rgb(166,162,176);
     private final ArrayList<Song> songs = new ArrayList<>();
+    private final Set<Long> favorites = new HashSet<>(), playlist = new HashSet<>();
     private MediaPlayer player;
-    private TextView currentTitle, currentArtist, playPause, elapsed, duration;
-    private TextView songsCount;
-    private LinearLayout recentList;
     private int currentIndex = -1;
-    private boolean userSeeking;
+    private String screen = "Главная";
+    private LinearLayout root, content, playerCard, nav;
+    private TextView currentTitle, currentArtist, playPause, countLabel;
+    private SeekBar seek;
+    private EditText searchBox;
+    private final Handler handler = new Handler();
+    private boolean changingSeek = false;
 
     private static class Song {
-        long id;
-        String title;
-        String artist;
+        long id; String title, artist;
         Song(long id, String title, String artist) {
-            this.id = id;
-            this.title = title == null || title.trim().isEmpty() ? "Без названия" : title;
-            this.artist = artist == null || artist.trim().isEmpty() ? "Неизвестный исполнитель" : artist;
+            this.id=id;
+            this.title=(title==null || title.trim().isEmpty())?"Без названия":title;
+            this.artist=(artist==null || artist.trim().isEmpty() || artist.equals("<unknown>"))?"Неизвестный исполнитель":artist;
         }
     }
 
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        Window w = getWindow();
-        w.setStatusBarColor(BG);
-        w.setNavigationBarColor(Color.BLACK);
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(Color.BLACK);
         if (Build.VERSION.SDK_INT >= 29) {
-            w.setNavigationBarContrastEnforced(false);
-            w.setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+            getWindow().setStatusBarContrastEnforced(false);
         }
+        favorites.addAll(getPreferences(0).getStringSet("favorites", new HashSet<>()).stream().map(Long::parseLong).collect(java.util.stream.Collectors.toSet()));
+        playlist.addAll(getPreferences(0).getStringSet("playlist", new HashSet<>()).stream().map(Long::parseLong).collect(java.util.stream.Collectors.toSet()));
+        buildShell();
+        if (hasPermission()) loadSongs(); else requestPermission();
+    }
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.setPadding(dp(18), dp(8), dp(18), dp(8));
-
-        root.addView(makeHeader(), new LinearLayout.LayoutParams(-1, dp(68)));
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
-        scroll.setClipToPadding(false);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(0, dp(8), 0, dp(12));
-        content.addView(makeHero());
-        content.addView(sectionTitle("Моя музыка", "›"));
-        content.addView(makeLibraryTiles());
-        content.addView(sectionTitle("Недавно добавленные", "›"));
-        recentList = new LinearLayout(this);
-        recentList.setOrientation(LinearLayout.HORIZONTAL);
-        recentList.setGravity(Gravity.TOP);
-        content.addView(recentList);
-        scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        root.addView(makePlayerCard(), new LinearLayout.LayoutParams(-1, dp(166)));
-        root.addView(makeBottomNav(), new LinearLayout.LayoutParams(-1, dp(66)));
-        setContentView(root);
-
-        if (hasAudioPermission()) loadSongs();
-        else requestAudioPermission();
+    private void buildShell() {
+        root = new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(BG);
+        root.setPadding(dp(16),dp(5),dp(16),dp(4));
+        root.addView(makeHeader(), new LinearLayout.LayoutParams(-1,dp(62)));
+        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); scroll.setClipToPadding(false);
+        content = new LinearLayout(this); content.setOrientation(1); content.setPadding(0,dp(8),0,dp(12));
+        scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        playerCard = makePlayer(); root.addView(playerCard,new LinearLayout.LayoutParams(-1,dp(126)));
+        nav = makeNav(); root.addView(nav,new LinearLayout.LayoutParams(-1,dp(58)));
+        setContentView(root); showScreen("Главная");
     }
 
     private View makeHeader() {
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView logo = label("♫", 38, YELLOW, true);
-        logo.setGravity(Gravity.CENTER);
-        header.addView(logo, new LinearLayout.LayoutParams(dp(54), -1));
-        LinearLayout name = new LinearLayout(this);
-        name.setOrientation(LinearLayout.VERTICAL);
-        name.setPadding(dp(8), 0, 0, 0);
-        name.addView(label("ТрекБокс", 25, Color.WHITE, true));
-        name.addView(label("Офлайн  •  Моя музыка", 12, MUTED, false));
-        header.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView search = label("⌕", 32, Color.WHITE, false);
-        search.setGravity(Gravity.CENTER);
-        header.addView(search, new LinearLayout.LayoutParams(dp(42), dp(52)));
-        TextView settings = label("⚙", 27, Color.WHITE, false);
-        settings.setGravity(Gravity.CENTER);
-        header.addView(settings, new LinearLayout.LayoutParams(dp(42), dp(52)));
-        return header;
+        LinearLayout h=new LinearLayout(this); h.setGravity(Gravity.CENTER_VERTICAL);
+        TextView icon=label("♫",34,YELLOW,true); icon.setGravity(Gravity.CENTER); h.addView(icon,new LinearLayout.LayoutParams(dp(48),-1));
+        LinearLayout brand=new LinearLayout(this); brand.setOrientation(1); brand.setPadding(dp(7),0,0,0);
+        brand.addView(label("ТрекБокс",24,Color.WHITE,true)); brand.addView(label("ТВОЯ МУЗЫКА • ОФЛАЙН",9,MUTED,true));
+        h.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        TextView refresh=label("↻",28,YELLOW,true); refresh.setGravity(Gravity.CENTER); refresh.setOnClickListener(v->{loadSongs();toast("Библиотека обновлена");});
+        h.addView(refresh,new LinearLayout.LayoutParams(dp(42),dp(48)));
+        return h;
     }
 
-    private View makeHero() {
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setGravity(Gravity.CENTER_VERTICAL);
-        hero.setPadding(dp(22), dp(18), dp(18), dp(18));
-        hero.setBackground(gradient(new int[]{0xFF18264D, 0xFF101426, 0xFF30203A}, dp(24), GradientDrawable.Orientation.BL_TR));
-        TextView title = label("Твоя музыка\\nвсегда с тобой", 25, Color.WHITE, true);
-        hero.addView(title);
-        TextView heart = label("♡", 42, YELLOW, true);
-        hero.addView(heart);
-        TextView sub = label("Слушай свои песни где угодно", 12, 0xFFD4D0E0, false);
-        hero.addView(sub);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(158));
-        lp.bottomMargin = dp(18);
-        hero.setElevation(dp(2));
-        View wrap = hero;
-        wrap.setClipToOutline(true);
-        wrap.setLayoutParams(lp);
-        return wrap;
+    private void showScreen(String name) {
+        screen=name; content.removeAllViews();
+        if ("Главная".equals(name)) showHome();
+        else if ("Все песни".equals(name)) showLibrary("");
+        else if ("Поиск".equals(name)) showSearch();
+        else if ("Избранное".equals(name)) showFavorites();
+        else if ("Плейлисты".equals(name)) showPlaylist();
+        else showProfile();
+        updateNav();
     }
 
-    private View sectionTitle(String title, String arrow) {
-        LinearLayout line = new LinearLayout(this);
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(2), dp(3), dp(2), dp(8));
-        TextView t = label(title, 21, Color.WHITE, true);
-        line.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        line.addView(label(arrow, 28, Color.WHITE, false));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(4);
-        return line;
+    private void showHome() {
+        LinearLayout hero=panel(); hero.setPadding(dp(18),dp(17),dp(18),dp(16));
+        hero.setBackground(gradient(new int[]{0xFF49320A,0xFF21160C,0xFF21152D},dp(22)));
+        hero.addView(label("ТВОЯ МУЗЫКА. ТВОИ ПРАВИЛА.",11,YELLOW,true));
+        hero.addView(label("Включай любимое",25,Color.WHITE,true));
+        hero.addView(label("Вся музыка с телефона — в одном месте.",13,0xFFE0DCE6,false));
+        TextView open=action("Открыть все песни  ›"); open.setOnClickListener(v->showScreen("Все песни"));
+        hero.addView(open); content.addView(hero,marginBottom(0,dp(16)));
+        content.addView(section("Моя музыка"));
+        LinearLayout row=new LinearLayout(this);
+        row.addView(tile("♫","Все песни",songs.size()+" треков",()->showScreen("Все песни")),new LinearLayout.LayoutParams(0,dp(82),1));
+        row.addView(space(dp(9)));
+        row.addView(tile("♥","Избранное",favorites.size()+" треков",()->showScreen("Избранное")),new LinearLayout.LayoutParams(0,dp(82),1));
+        content.addView(row,marginBottom(0,dp(9)));
+        LinearLayout row2=new LinearLayout(this);
+        row2.addView(tile("▤","Плейлист",playlist.size()+" треков",()->showScreen("Плейлисты")),new LinearLayout.LayoutParams(0,dp(82),1));
+        row2.addView(space(dp(9)));
+        row2.addView(tile("⌕","Поиск","Найти песню",()->showScreen("Поиск")),new LinearLayout.LayoutParams(0,dp(82),1));
+        content.addView(row2,marginBottom(0,dp(18)));
+        content.addView(section("Недавно добавленные"));
+        addSongRows(songs.subList(0,Math.min(5,songs.size())),false);
+        if(songs.isEmpty()) emptyState("♫","Музыка пока не найдена","Добавь MP3 в память телефона и нажми ↻ сверху.");
     }
 
-    private View makeLibraryTiles() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, 0, 0, dp(16));
-        row.addView(tile("♫", "Все песни", "Загрузка с телефона"), new LinearLayout.LayoutParams(0, dp(76), 1));
-        View gap = new View(this);
-        row.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
-        row.addView(tile("♡", "Избранное", "Твои любимые треки"), new LinearLayout.LayoutParams(0, dp(76), 1));
-        return row;
+    private void showLibrary(String query) {
+        content.addView(section("Все песни"));
+        content.addView(label(songs.size()+" треков на устройстве",12,MUTED,false));
+        addSongRows(filter(songs,query),true);
+        if(songs.isEmpty()) emptyState("♫","Пока пусто","Скачай MP3 на телефон и обнови библиотеку.");
     }
 
-    private View tile(String icon, String title, String subtitle) {
-        LinearLayout tile = new LinearLayout(this);
-        tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setPadding(dp(12), dp(8), dp(8), dp(8));
-        tile.setBackground(rounded(PANEL, dp(18)));
-        TextView symbol = label(icon, 31, YELLOW, true);
-        symbol.setGravity(Gravity.CENTER);
-        tile.addView(symbol, new LinearLayout.LayoutParams(dp(42), -1));
-        LinearLayout words = new LinearLayout(this);
-        words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(dp(6), 0, 0, 0);
-        words.addView(label(title, 14, Color.WHITE, true));
-        TextView small = label(subtitle, 9, MUTED, false);
-        words.addView(small);
-        tile.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        tile.addView(label("›", 26, MUTED, false));
-        return tile;
+    private void showSearch() {
+        content.addView(section("Поиск музыки"));
+        searchBox=new EditText(this); searchBox.setSingleLine(true); searchBox.setTextColor(Color.WHITE);
+        searchBox.setHintTextColor(MUTED); searchBox.setHint("Название песни или исполнитель…");
+        searchBox.setTextSize(15); searchBox.setPadding(dp(15),0,dp(15),0); searchBox.setBackground(rounded(PANEL,dp(16)));
+        content.addView(searchBox,new LinearLayout.LayoutParams(-1,dp(52)));
+        LinearLayout results=new LinearLayout(this); results.setOrientation(1); content.addView(results);
+        searchBox.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            public void onTextChanged(CharSequence s,int st,int before,int count){results.removeAllViews(); addRowsInto(results,filter(songs,s.toString()),true);}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        addRowsInto(results,songs,true);
+        searchBox.requestFocus();
     }
 
-    private void refreshRecent() {
-        recentList.removeAllViews();
-        if (songs.isEmpty()) {
-            LinearLayout empty = new LinearLayout(this);
-            empty.setOrientation(LinearLayout.VERTICAL);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(12), dp(10), dp(12), dp(12));
-            empty.setBackground(rounded(PANEL, dp(18)));
-            empty.addView(label("♫", 32, YELLOW, true));
-            empty.addView(label("Музыка пока не найдена", 14, Color.WHITE, true));
-            empty.addView(label("Скачай MP3 на телефон — ТрекБокс найдёт его", 11, MUTED, false));
-            recentList.addView(empty, new LinearLayout.LayoutParams(-1, dp(112)));
-            return;
+    private void showFavorites() {
+        content.addView(section("Избранное"));
+        content.addView(label("Треки, которые ты отметил сердечком",12,MUTED,false));
+        ArrayList<Song> list=new ArrayList<>(); for(Song s:songs) if(favorites.contains(s.id)) list.add(s);
+        addSongRows(list,true);
+        if(list.isEmpty()) emptyState("♡","Здесь пока пусто","Нажимай на сердечко рядом с песней, чтобы сохранить её.");
+    }
+
+    private void showPlaylist() {
+        content.addView(section("Мой плейлист"));
+        content.addView(label("Добавляй сюда песни кнопкой ＋ в списке треков.",12,MUTED,false));
+        ArrayList<Song> list=new ArrayList<>(); for(Song s:songs) if(playlist.contains(s.id)) list.add(s);
+        addSongRows(list,true);
+        if(list.isEmpty()) emptyState("▤","Плейлист пуст","Открой «Все песни» и нажми ＋ рядом с нужным треком.");
+    }
+
+    private void showProfile() {
+        content.addView(section("Профиль"));
+        LinearLayout card=panel(); card.setGravity(Gravity.CENTER); card.setPadding(dp(18),dp(24),dp(18),dp(24));
+        TextView avatar=label("♫",42,YELLOW,true); avatar.setGravity(Gravity.CENTER); avatar.setBackground(rounded(0xFF302718,dp(40)));
+        card.addView(avatar,new LinearLayout.LayoutParams(dp(76),dp(76)));
+        card.addView(label("Мой ТрекБокс",21,Color.WHITE,true));
+        card.addView(label("Личный офлайн-плеер",12,MUTED,false));
+        content.addView(card,marginBottom(0,dp(14)));
+        content.addView(infoRow("Всего песен",String.valueOf(songs.size())));
+        content.addView(infoRow("В избранном",String.valueOf(favorites.size())));
+        content.addView(infoRow("В моём плейлисте",String.valueOf(playlist.size())));
+        TextView rescan=action("↻  Обновить музыкальную библиотеку"); rescan.setOnClickListener(v->{loadSongs();showScreen("Профиль");});
+        content.addView(rescan,marginBottom(0,dp(12)));
+        content.addView(label("ТрекБокс • версия 1.1",11,MUTED,false));
+    }
+
+    private void addSongRows(ArrayList<Song> list,boolean actions){addRowsInto(content,list,actions);}
+    private void addRowsInto(LinearLayout target,ArrayList<Song> list,boolean actions) {
+        for(Song s:list) {
+            LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(8),dp(7),dp(5),dp(7));
+            row.setBackground(rounded(PANEL,dp(14)));
+            TextView art=label("♫",23,YELLOW,true); art.setGravity(Gravity.CENTER); art.setBackground(gradient(new int[]{0xFF45300D,0xFF242033},dp(12)));
+            row.addView(art,new LinearLayout.LayoutParams(dp(46),dp(46)));
+            LinearLayout text=new LinearLayout(this); text.setOrientation(1); text.setPadding(dp(10),0,dp(4),0);
+            TextView title=label(s.title,14,Color.WHITE,true); title.setMaxLines(1);
+            TextView artist=label(s.artist,11,MUTED,false); artist.setMaxLines(1);
+            text.addView(title); text.addView(artist); row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+            TextView fav=label(favorites.contains(s.id)?"♥":"♡",24,YELLOW,true); fav.setGravity(Gravity.CENTER);
+            fav.setOnClickListener(v->{toggleFavorite(s);fav.setText(favorites.contains(s.id)?"♥":"♡");});
+            row.addView(fav,new LinearLayout.LayoutParams(dp(34),dp(46)));
+            if(actions) {
+                TextView add=label(playlist.contains(s.id)?"✓":"＋",22,YELLOW,true); add.setGravity(Gravity.CENTER);
+                add.setOnClickListener(v->{if(playlist.contains(s.id)){playlist.remove(s.id);toast("Удалено из плейлиста");}else{playlist.add(s.id);toast("Добавлено в плейлист");}saveSets();add.setText(playlist.contains(s.id)?"✓":"＋");});
+                row.addView(add,new LinearLayout.LayoutParams(dp(34),dp(46)));
+            }
+            row.setOnClickListener(v->playSong(songs.indexOf(s)));
+            target.addView(row,marginBottom(0,dp(7)));
         }
-        int count = Math.min(3, songs.size());
-        for (int i = 0; i < count; i++) {
-            final int index = i;
-            Song song = songs.get(i);
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(0, 0, dp(8), 0);
-            TextView art = label(i == 1 ? "♛" : "♫", 42, YELLOW, true);
-            art.setGravity(Gravity.CENTER);
-            art.setBackground(gradient(new int[]{0xFF342A20, 0xFF171522}, dp(15), GradientDrawable.Orientation.TL_BR));
-            card.addView(art, new LinearLayout.LayoutParams(-1, dp(88)));
-            TextView title = label(song.title, 12, Color.WHITE, true);
-            title.setMaxLines(1);
-            card.addView(title);
-            TextView artist = label(song.artist, 10, MUTED, false);
-            artist.setMaxLines(1);
-            card.addView(artist);
-            card.setOnClickListener(v -> playSong(index));
-            recentList.addView(card, new LinearLayout.LayoutParams(0, -2, 1));
-        }
     }
 
-    private View makePlayerCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12), dp(10), dp(12), dp(8));
-        card.setBackground(gradient(new int[]{0xFF211D28, 0xFF141318}, dp(22), GradientDrawable.Orientation.TL_BR));
+    private void toggleFavorite(Song s){if(favorites.contains(s.id))favorites.remove(s.id);else favorites.add(s.id);saveSets();}
+    private ArrayList<Song> filter(ArrayList<Song> source,String q) {
+        ArrayList<Song> out=new ArrayList<>(); String needle=q.toLowerCase(Locale.ROOT).trim();
+        for(Song s:source) if(s.title.toLowerCase(Locale.ROOT).contains(needle)||s.artist.toLowerCase(Locale.ROOT).contains(needle))out.add(s);
+        return out;
+    }
 
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView art = label("♫", 27, YELLOW, true);
-        art.setGravity(Gravity.CENTER);
-        art.setBackground(rounded(0xFF30291F, dp(12)));
-        top.addView(art, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        LinearLayout track = new LinearLayout(this);
-        track.setOrientation(LinearLayout.VERTICAL);
-        track.setPadding(dp(10), 0, 0, 0);
-        currentTitle = label("Выбери свою песню", 14, Color.WHITE, true);
-        currentArtist = label("Твои треки будут здесь", 11, MUTED, false);
-        track.addView(currentTitle);
-        track.addView(currentArtist);
-        top.addView(track, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView favorite = label("♡", 28, YELLOW, true);
-        top.addView(favorite);
-        card.addView(top);
-
-        LinearLayout timeRow = new LinearLayout(this);
-        timeRow.setGravity(Gravity.CENTER_VERTICAL);
-        timeRow.addView(label("●━━━━━━━━━━━━━━━━━━━━", 10, YELLOW, false), new LinearLayout.LayoutParams(0, dp(20), 1));
-        card.addView(timeRow);
-        LinearLayout times = new LinearLayout(this);
-        times.setGravity(Gravity.CENTER_VERTICAL);
-        elapsed = label("0:00", 10, MUTED, false);
-        duration = label("0:00", 10, MUTED, false);
-        times.addView(elapsed, new LinearLayout.LayoutParams(0, -2, 1));
-        times.addView(duration);
-        card.addView(times);
-
-        LinearLayout controls = new LinearLayout(this);
-        controls.setGravity(Gravity.CENTER);
-        TextView previous = control("⇤", 23);
-        previous.setOnClickListener(v -> { if (!songs.isEmpty()) playSong(Math.max(0, currentIndex - 1)); });
-        controls.addView(previous, new LinearLayout.LayoutParams(0, dp(42), 1));
-        playPause = control("▶", 25);
-        playPause.setTextColor(BG);
-        playPause.setBackground(rounded(YELLOW, dp(50)));
-        controls.addView(playPause, new LinearLayout.LayoutParams(dp(48), dp(42)));
-        playPause.setOnClickListener(v -> togglePlayback());
-        TextView next = control("⇥", 23);
-        next.setOnClickListener(v -> { if (!songs.isEmpty()) playSong(Math.min(songs.size() - 1, currentIndex + 1)); });
-        controls.addView(next, new LinearLayout.LayoutParams(0, dp(42), 1));
-        card.addView(controls);
+    private View makePlayer() {
+        LinearLayout card=panel(); card.setPadding(dp(11),dp(8),dp(11),dp(7));
+        LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView art=label("♫",25,YELLOW,true); art.setGravity(Gravity.CENTER); art.setBackground(rounded(0xFF352A18,dp(11)));
+        row.addView(art,new LinearLayout.LayoutParams(dp(43),dp(43)));
+        LinearLayout names=new LinearLayout(this); names.setOrientation(1); names.setPadding(dp(9),0,0,0);
+        currentTitle=label("Выбери песню",13,Color.WHITE,true); currentArtist=label("ТрекБокс • офлайн",10,MUTED,false);
+        names.addView(currentTitle); names.addView(currentArtist); row.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        TextView prev=control("|◀",19); prev.setOnClickListener(v->previous()); row.addView(prev);
+        playPause=control("▶",20); playPause.setTextColor(BG); playPause.setBackground(rounded(YELLOW,dp(30))); playPause.setGravity(Gravity.CENTER);
+        playPause.setOnClickListener(v->togglePlayback()); row.addView(playPause,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        TextView next=control("▶|",19); next.setOnClickListener(v->next()); row.addView(next);
+        card.addView(row);
+        seek=new SeekBar(this); seek.setMax(1000); seek.setProgressTintList(android.content.res.ColorStateList.valueOf(YELLOW)); seek.setThumbTintList(android.content.res.ColorStateList.valueOf(YELLOW));
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int p,boolean user){if(user&&player!=null&&player.getDuration()>0)currentTitle.setText(songs.get(currentIndex).title);}
+            public void onStartTrackingTouch(SeekBar b){changingSeek=true;}
+            public void onStopTrackingTouch(SeekBar b){if(player!=null&&player.getDuration()>0)player.seekTo((int)(player.getDuration()*b.getProgress()/1000f));changingSeek=false;}
+        });
+        card.addView(seek,new LinearLayout.LayoutParams(-1,dp(22)));
         return card;
     }
 
-    private View makeBottomNav() {
-        LinearLayout nav = new LinearLayout(this);
-        nav.setGravity(Gravity.CENTER);
-        nav.setPadding(0, dp(5), 0, 0);
-        nav.addView(navItem("⌂", "Главная", true), new LinearLayout.LayoutParams(0, -1, 1));
-        nav.addView(navItem("☷", "Плейлисты", false), new LinearLayout.LayoutParams(0, -1, 1));
-        nav.addView(navItem("♡", "Избранное", false), new LinearLayout.LayoutParams(0, -1, 1));
-        nav.addView(navItem("♙", "Профиль", false), new LinearLayout.LayoutParams(0, -1, 1));
-        return nav;
+    private LinearLayout makeNav() {
+        LinearLayout bar=new LinearLayout(this); bar.setGravity(Gravity.CENTER);
+        String[] names={"Главная","Плейлисты","Избранное","Профиль","Поиск"};
+        String[] icons={"⌂","▤","♡","♙","⌕"};
+        for(int i=0;i<names.length;i++){final String n=names[i];LinearLayout item=new LinearLayout(this);item.setOrientation(1);item.setGravity(Gravity.CENTER);
+            item.addView(label(icons[i],21,Color.WHITE,true));item.addView(label(names[i],9,MUTED,false));item.setOnClickListener(v->showScreen(n));bar.addView(item,new LinearLayout.LayoutParams(0,-1,1));}
+        return bar;
     }
-
-    private View navItem(String icon, String title, boolean selected) {
-        LinearLayout item = new LinearLayout(this);
-        item.setOrientation(LinearLayout.VERTICAL);
-        item.setGravity(Gravity.CENTER);
-        item.addView(label(icon, 23, selected ? YELLOW : MUTED, true));
-        item.addView(label(title, 10, selected ? YELLOW : MUTED, selected));
-        return item;
-    }
-
-    private TextView control(String value, int size) {
-        TextView t = label(value, size, Color.WHITE, true);
-        t.setGravity(Gravity.CENTER);
-        return t;
-    }
-
-    private TextView label(String value, int size, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return t;
-    }
-
-    private GradientDrawable rounded(int color, int radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(radius);
-        return d;
-    }
-
-    private GradientDrawable gradient(int[] colors, int radius, GradientDrawable.Orientation orientation) {
-        GradientDrawable d = new GradientDrawable(orientation, colors);
-        d.setCornerRadius(radius);
-        return d;
-    }
-
-    private int dp(float value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    private boolean hasAudioPermission() {
-        if (Build.VERSION.SDK_INT >= 33)
-            return checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED;
-        return Build.VERSION.SDK_INT < 23 ||
-                checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private void requestAudioPermission() {
-        if (Build.VERSION.SDK_INT >= 33)
-            requestPermissions(new String[]{Manifest.permission.READ_MEDIA_AUDIO}, REQUEST_AUDIO);
-        else if (Build.VERSION.SDK_INT >= 23)
-            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, REQUEST_AUDIO);
-    }
-
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED)
-            loadSongs();
-        else if (requestCode == REQUEST_AUDIO)
-            Toast.makeText(this, "Разреши доступ к музыке в настройках телефона", Toast.LENGTH_LONG).show();
+    private void updateNav(){if(nav==null)return;String[] names={"Главная","Плейлисты","Избранное","Профиль","Поиск"};String[] icons={"⌂","▤","♡","♙","⌕"};nav.removeAllViews();
+        for(int i=0;i<names.length;i++){final String n=names[i];boolean sel=screen.equals(n);LinearLayout item=new LinearLayout(this);item.setOrientation(1);item.setGravity(Gravity.CENTER);
+            item.addView(label(icons[i],21,sel?YELLOW:MUTED,true));item.addView(label(names[i],9,sel?YELLOW:MUTED,sel));item.setOnClickListener(v->showScreen(n));nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));}
     }
 
     private void loadSongs() {
-        songs.clear();
-        Uri collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-        String[] projection = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST};
-        String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
-        try (Cursor cursor = getContentResolver().query(collection, projection, selection, null,
-                MediaStore.Audio.Media.DATE_ADDED + " DESC")) {
-            if (cursor != null) {
-                int id = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
-                int title = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
-                int artist = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
-                while (cursor.moveToNext())
-                    songs.add(new Song(cursor.getLong(id), cursor.getString(title), cursor.getString(artist)));
-            }
-        } catch (Exception e) {
-            Toast.makeText(this, "Не удалось прочитать музыку", Toast.LENGTH_LONG).show();
-        }
-        refreshRecent();
-        if (songsCount != null) songsCount.setText(songs.size() + " треков");
-        if (!songs.isEmpty() && currentIndex < 0)
-            currentTitle.setText("Найдено песен: " + songs.size());
+        songs.clear(); Uri uri=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+        String[] projection={MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST};
+        String order=MediaStore.Audio.Media.DATE_ADDED+" DESC";
+        try(Cursor c=getContentResolver().query(uri,projection,null,null,order)){
+            if(c!=null){int id=c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID),t=c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE),a=c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
+                while(c.moveToNext())songs.add(new Song(c.getLong(id),c.getString(t),c.getString(a)));}
+        }catch(Exception e){toast("Не удалось прочитать музыку");}
+        favorites.retainAll(ids()); playlist.retainAll(ids()); saveSets();
+        if(content!=null)showScreen(screen);
     }
+    private Set<Long> ids(){Set<Long> x=new HashSet<>();for(Song s:songs)x.add(s.id);return x;}
+    private void saveSets(){Set<String> f=new HashSet<>(),p=new HashSet<>();for(Long x:favorites)f.add(String.valueOf(x));for(Long x:playlist)p.add(String.valueOf(x));
+        getPreferences(0).edit().putStringSet("favorites",f).putStringSet("playlist",p).apply();}
+    private boolean hasPermission(){if(Build.VERSION.SDK_INT>=33)return checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO)==PackageManager.PERMISSION_GRANTED;return Build.VERSION.SDK_INT<23||checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED;}
+    private void requestPermission(){if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{Manifest.permission.READ_MEDIA_AUDIO},REQUEST_AUDIO);else if(Build.VERSION.SDK_INT>=23)requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},REQUEST_AUDIO);}
+    @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==REQUEST_AUDIO&&g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)loadSongs();else toast("Разреши доступ к аудиофайлам в настройках телефона");}
 
-    private void playSong(int index) {
-        if (index < 0 || index >= songs.size()) return;
-        try {
-            if (player != null) { player.release(); player = null; }
-            Song song = songs.get(index);
-            Uri uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, song.id);
-            player = new MediaPlayer();
-            player.setDataSource(this, uri);
-            player.setOnCompletionListener(mp -> {
-                if (currentIndex + 1 < songs.size()) playSong(currentIndex + 1);
-                else playPause.setText("▶");
-            });
-            player.prepare();
-            player.start();
-            currentIndex = index;
-            currentTitle.setText(song.title);
-            currentArtist.setText(song.artist);
-            playPause.setText("Ⅱ");
-            updateTimes();
-        } catch (Exception e) {
-            Toast.makeText(this, "Не удалось воспроизвести эту песню", Toast.LENGTH_SHORT).show();
-        }
-    }
+    private void playSong(int index){if(index<0||index>=songs.size())return;try{
+        if(player!=null){player.release();player=null;}Song s=songs.get(index);Uri u=ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,s.id);
+        player=new MediaPlayer();player.setDataSource(this,u);player.setOnCompletionListener(mp->next());player.prepare();player.start();currentIndex=index;
+        currentTitle.setText(s.title);currentArtist.setText(s.artist);playPause.setText("Ⅱ");seek.setProgress(0);handler.removeCallbacks(ticker);handler.post(ticker);
+    }catch(Exception e){toast("Не удалось воспроизвести песню");}}
+    private final Runnable ticker=new Runnable(){public void run(){if(player!=null&&player.isPlaying()&&!changingSeek){int d=player.getDuration();if(d>0)seek.setProgress((int)(player.getCurrentPosition()*1000L/d));}handler.postDelayed(this,500);}};
+    private void togglePlayback(){if(player==null){if(!songs.isEmpty())playSong(0);else toast("Сначала добавь MP3 на телефон");return;}if(player.isPlaying()){player.pause();playPause.setText("▶");}else{player.start();playPause.setText("Ⅱ");handler.removeCallbacks(ticker);handler.post(ticker);}}
+    private void next(){if(!songs.isEmpty())playSong((currentIndex+1+ songs.size())%songs.size());}
+    private void previous(){if(player!=null&&player.getCurrentPosition()>3000)player.seekTo(0);else if(!songs.isEmpty())playSong((currentIndex<=0?songs.size()-1:currentIndex-1));}
 
-    private void updateTimes() {
-        if (player == null) return;
-        int pos = player.getCurrentPosition() / 1000;
-        int len = player.getDuration() / 1000;
-        elapsed.setText(String.format(Locale.getDefault(), "%d:%02d", pos / 60, pos % 60));
-        duration.setText(String.format(Locale.getDefault(), "%d:%02d", len / 60, len % 60));
-    }
-
-    private void togglePlayback() {
-        if (player == null) {
-            if (!songs.isEmpty()) playSong(0);
-            else Toast.makeText(this, "Сначала добавь MP3 на телефон", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (player.isPlaying()) {
-            player.pause();
-            playPause.setText("▶");
-        } else {
-            player.start();
-            playPause.setText("Ⅱ");
-        }
-        updateTimes();
-    }
-
-    @Override protected void onDestroy() {
-        if (player != null) { player.release(); player = null; }
-        super.onDestroy();
-    }
+    private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setBackground(rounded(PANEL,dp(18)));return l;}
+    private View tile(String ic,String title,String sub,Runnable action){LinearLayout l=panel();l.setPadding(dp(11),dp(9),dp(7),dp(8));TextView a=label(ic,25,YELLOW,true);l.addView(a);l.addView(label(title,14,Color.WHITE,true));l.addView(label(sub,10,MUTED,false));l.setOnClickListener(v->action.run());return l;}
+    private View section(String s){TextView t=label(s,21,Color.WHITE,true);t.setPadding(dp(2),dp(5),0,dp(9));return t;}
+    private void emptyState(String ic,String title,String desc){LinearLayout e=panel();e.setGravity(Gravity.CENTER);e.setPadding(dp(16),dp(22),dp(16),dp(22));e.addView(label(ic,34,YELLOW,true));e.addView(label(title,16,Color.WHITE,true));e.addView(label(desc,12,MUTED,false));content.addView(e,marginBottom(0,dp(10)));}
+    private View action(String s){TextView t=label(s,14,YELLOW,true);t.setPadding(0,dp(12),0,0);return t;}
+    private View infoRow(String a,String b){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);l.setPadding(dp(14),dp(13),dp(14),dp(13));l.setBackground(rounded(PANEL,dp(13)));l.addView(label(a,14,Color.WHITE,true),new LinearLayout.LayoutParams(0,-2,1));l.addView(label(b,14,YELLOW,true));content.addView(l,marginBottom(0,dp(7)));return l;}
+    private View space(int w){View v=new View(this);v.setLayoutParams(new LinearLayout.LayoutParams(w,1));return v;}
+    private LinearLayout.LayoutParams marginBottom(int top,int bottom){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=top;p.bottomMargin=bottom;return p;}
+    private TextView control(String s,int z){TextView t=label(s,z,Color.WHITE,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(8),0,dp(8),0);return t;}
+    private TextView label(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
+    private GradientDrawable rounded(int c,int r){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(r);return d;}
+    private GradientDrawable gradient(int[] c,int r){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.BL_TR,c);d.setCornerRadius(r);return d;}
+    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+    @Override protected void onDestroy(){handler.removeCallbacks(ticker);if(player!=null){player.release();player=null;}super.onDestroy();}
 }
