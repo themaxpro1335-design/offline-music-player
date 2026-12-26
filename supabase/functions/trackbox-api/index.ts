@@ -1,10 +1,14 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 
 const URL = Deno.env.get("SUPABASE_URL")!;
 const SECRET_KEYS = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
 const SERVICE_KEY = SECRET_KEYS.default as string;
 const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
 const PUBLISHABLE_KEY = PUBLISHABLE_KEYS.default as string;
+const supabase = createClient(URL, SERVICE_KEY, {
+  auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+});
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-trackbox-session",
@@ -80,15 +84,32 @@ async function removeStorageObjects(bucket: "tracks" | "covers", paths: string[]
 }
 async function signedUpload(bucket: "tracks" | "covers", artistId: string, filename: string, contentType: string) {
   const safe = filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-90) || "file";
-  const path = artistId + "/" + crypto.randomUUID() + "-" + safe;
-  const r = await fetch(URL + "/storage/v1/object/upload/sign/" + bucket + "/" + path, {
-    method: "POST",
-    headers: { apikey: SERVICE_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ upsert: false }),
-  });
-  const result = await r.json();
-  if (!r.ok) throw new Error("Storage HTTP " + r.status + ": " + (result.message ?? "Не удалось создать ссылку загрузки"));
-  return { path, token: result.token, signedUrl: URL + (result.url ?? ("/storage/v1/object/upload/sign/" + bucket + "/" + path)), publicUrl: URL + "/storage/v1/object/public/" + bucket + "/" + path, contentType };
+  // Storage object paths are relative to the bucket and must never start with "/".
+  const path = (artistId + "/" + crypto.randomUUID() + "-" + safe).replace(/^\\/+/, "");
+  if (!path || path.startsWith("/")) throw new Error("Некорректный путь файла для Storage");
+
+  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path, { upsert: false });
+  if (error) throw new Error("Storage createSignedUploadUrl (" + bucket + "): " + error.message);
+
+  const rawSignedUrl = String(data.signedUrl ?? "");
+  if (!rawSignedUrl) throw new Error("Storage не вернул signedUrl для бакета " + bucket);
+  // supabase-js returns "/object/upload/sign/..."; the REST endpoint needs "/storage/v1".
+  const uploadUrl = /^https?:\\/\\//i.test(rawSignedUrl)
+    ? rawSignedUrl
+    : URL.replace(/\\/+$/, "") + (
+        rawSignedUrl.startsWith("/storage/v1/")
+          ? rawSignedUrl
+          : "/storage/v1" + (rawSignedUrl.startsWith("/") ? rawSignedUrl : "/" + rawSignedUrl)
+      );
+
+  return {
+    path,
+    token: data.token,
+    signedUrl: uploadUrl,
+    uploadUrl,
+    publicUrl: URL.replace(/\\/+$/, "") + "/storage/v1/object/public/" + bucket + "/" + path,
+    contentType,
+  };
 }
 
 Deno.serve(async (req: Request) => {
