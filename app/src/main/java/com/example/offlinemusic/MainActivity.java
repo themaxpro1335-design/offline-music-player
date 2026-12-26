@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
         else if ("Поиск".equals(name)) showSearch();
         else if ("Избранное".equals(name)) showFavorites();
         else if ("Плейлисты".equals(name)) showPlaylist();
+        else if ("Мои песни".equals(name)) showMySongs();
         else showProfile();
         updateNav();
     }
@@ -183,6 +184,21 @@ public class MainActivity extends Activity {
         ArrayList<Song> list=new ArrayList<>(); for(Song s:songs) if(playlist.contains(s.id)) list.add(s);
         addSongRows(list,true);
         if(list.isEmpty()) emptyState("▤","Плейлист пуст","Открой «Все песни» и нажми ＋ рядом с нужным треком.");
+    }
+
+    private void showMySongs() {
+        content.addView(section("Мои песни (моей группы)"));
+        LinearLayout card=panel();
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(18),dp(24),dp(18),dp(24));
+        TextView icon=label("♫",42,YELLOW,true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(rounded(0xFF302718,dp(40)));
+        card.addView(icon,new LinearLayout.LayoutParams(dp(76),dp(76)));
+        card.addView(label("Музыка моей группы",17,Color.WHITE,true));
+        card.addView(label("Здесь будут твои опубликованные песни и альбомы.",12,MUTED,false));
+        content.addView(card,marginBottom(0,dp(14)));
+        emptyState("♫","Публикаций пока нет","После создания аккаунта исполнителя здесь появятся твои песни и альбомы.");
     }
 
     private void showProfile() {
@@ -388,13 +404,13 @@ public class MainActivity extends Activity {
 
     private LinearLayout makeNav() {
         LinearLayout bar=new LinearLayout(this); bar.setGravity(Gravity.CENTER);
-        String[] names={"Главная","Плейлисты","Избранное","Профиль","Поиск"};
-        String[] icons={"⌂","▤","♡","♙","⌕"};
+        String[] names={"Главная","Плейлисты","Избранное","Мои песни","Профиль","Поиск"};
+        String[] icons={"⌂","▤","♡","♫","♙","⌕"};
         for(int i=0;i<names.length;i++){final String n=names[i];LinearLayout item=new LinearLayout(this);item.setOrientation(1);item.setGravity(Gravity.CENTER);
             item.addView(label(icons[i],21,Color.WHITE,true));item.addView(label(names[i],9,MUTED,false));item.setOnClickListener(v->showScreen(n));bar.addView(item,new LinearLayout.LayoutParams(0,-1,1));}
         return bar;
     }
-    private void updateNav(){if(nav==null)return;String[] names={"Главная","Плейлисты","Избранное","Профиль","Поиск"};String[] icons={"⌂","▤","♡","♙","⌕"};nav.removeAllViews();
+    private void updateNav(){if(nav==null)return;String[] names={"Главная","Плейлисты","Избранное","Мои песни","Профиль","Поиск"};String[] icons={"⌂","▤","♡","♫","♙","⌕"};nav.removeAllViews();
         for(int i=0;i<names.length;i++){final String n=names[i];boolean sel=screen.equals(n);LinearLayout item=new LinearLayout(this);item.setOrientation(1);item.setGravity(Gravity.CENTER);
             item.addView(label(icons[i],21,sel?YELLOW:MUTED,true));item.addView(label(names[i],9,sel?YELLOW:MUTED,sel));item.setOnClickListener(v->showScreen(n));nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));}
     }
