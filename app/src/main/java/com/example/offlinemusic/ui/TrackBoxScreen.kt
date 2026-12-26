@@ -3,6 +3,7 @@ package com.example.offlinemusic.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -44,6 +45,7 @@ import coil.compose.AsyncImage
 import com.example.offlinemusic.data.local.entity.SongEntity
 import com.example.offlinemusic.data.cloud.CloudSong
 import com.example.offlinemusic.data.cloud.CloudAlbum
+import com.example.offlinemusic.data.cloud.CloudPublication
 import com.example.offlinemusic.data.cloud.TrackBoxCloudApi
 import com.example.offlinemusic.data.repository.AlbumDraft
 import com.example.offlinemusic.data.repository.AlbumTrackDraft
@@ -71,6 +73,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     val songs by vm.songs.collectAsStateWithLifecycle()
     val cloudSongs by vm.cloudSongs.collectAsStateWithLifecycle()
     val cloudAlbums by vm.cloudAlbums.collectAsStateWithLifecycle()
+    val myPublications by vm.myPublications.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
@@ -136,7 +139,8 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         songs = songs,
                         favorites = favorites,
                         onPlay = { selectedSong = it; vm.playSong(it) },
-                        onFavorite = vm::toggleFavorite
+                        onFavorite = vm::toggleFavorite,
+                        onDelete = vm::deleteLocalSong
                     )
                     "Избранное" -> SongLibrary(
                         title = "Избранное",
@@ -163,9 +167,10 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         songs = songs.filter { it.title.contains(query, true) || it.artistName.contains(query, true) },
                         favorites = favorites,
                         onPlay = { selectedSong = it; vm.playSong(it) },
-                        onFavorite = vm::toggleFavorite
+                        onFavorite = vm::toggleFavorite,
+                        onDelete = vm::deleteLocalSong
                     )
-                    else -> SongLibrary("Все песни", songs, favorites, { selectedSong = it; vm.playSong(it) }, vm::toggleFavorite)
+                    else -> SongLibrary("Все песни", songs, favorites, { selectedSong = it; vm.playSong(it) }, vm::toggleFavorite, vm::deleteLocalSong)
                 }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -419,7 +424,8 @@ private fun SongLibrary(
     songs: List<SongEntity>,
     favorites: List<SongEntity>,
     onPlay: (SongEntity) -> Unit,
-    onFavorite: (SongEntity) -> Unit
+    onFavorite: (SongEntity) -> Unit,
+    onDelete: (SongEntity) -> Unit = {}
 ) {
     Column(Modifier.fillMaxSize()) {
         Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -428,7 +434,7 @@ private fun SongLibrary(
         if (songs.isEmpty()) EmptyCard("♫", "Здесь пока пусто", "Добавь музыку через Профиль.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(songs, key = { it.songId }) { song ->
-                SongRow(song, favorites.any { it.songId == song.songId }, { onPlay(song) }, { onFavorite(song) })
+                SongRow(song, favorites.any { it.songId == song.songId }, { onPlay(song) }, { onFavorite(song) }, { onDelete(song) })
             }
         }
     }
@@ -467,7 +473,9 @@ private fun SearchScreen(
 }
 
 @Composable
-private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit) {
+private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onDelete: () -> Unit = {}) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     Surface(
         color = Panel,
         shape = RoundedCornerShape(15.dp),
@@ -496,9 +504,24 @@ private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onF
                 Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null,
                     tint = if (favorite) Color(0xFFFF78A7) else Muted)
             }
-            Icon(Icons.Default.PlayArrow, null, tint = Ice)
+            Box {
+                IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, null, tint = Muted) }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("Удалить с устройства") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = {
+                        menuExpanded = false
+                        confirmDelete = true
+                    })
+                }
+            }
         }
     }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Удалить песню?") },
+        text = { Text("«${song.title}» и её локальные файлы будут удалены с устройства. В общем каталоге песня останется.") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Удалить", color = Color(0xFFFF7777)) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } }
+    )
 }
 
 @Composable
@@ -744,7 +767,11 @@ private fun ProfileScreen(
     var uploadSong by remember { mutableStateOf(false) }
     var uploadAlbum by remember { mutableStateOf(false) }
     val performerName by vm.performerName.collectAsStateWithLifecycle()
-    LaunchedEffect(sessionId) { vm.loadPerformerName(sessionId) }
+    var publicationToDelete by remember { mutableStateOf<CloudPublication?>(null) }
+    LaunchedEffect(sessionId) {
+        vm.loadPerformerName(sessionId)
+        vm.loadMyPublications()
+    }
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -806,6 +833,28 @@ private fun ProfileScreen(
                     }
                 }
                 item {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Мои публикации", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = vm::loadMyPublications) { Icon(Icons.Default.Refresh, null, tint = Ice) }
+                        }
+                        if (myPublications.isEmpty()) Text("Пока нет опубликованных песен и альбомов.", color = Muted, fontSize = 12.sp)
+                        else myPublications.forEach { publication ->
+                            Surface(Modifier.fillMaxWidth().padding(bottom = 7.dp), color = Panel, shape = RoundedCornerShape(13.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine)) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(if (publication.isAlbum) Icons.Default.Album else Icons.Default.MusicNote, null, tint = Ice)
+                                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                        Text(publication.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text(if (publication.isAlbum) "Альбом" else "Песня", color = Muted, fontSize = 10.sp)
+                                    }
+                                    IconButton(onClick = { publicationToDelete = publication }) { Icon(Icons.Default.Delete, "Удалить публикацию", tint = Color(0xFFFF7777)) }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
                     OutlinedButton(onClick = vm::logout, modifier = Modifier.fillMaxWidth()) { Text("Выйти из аккаунта", color = Muted) }
                 }
             }
@@ -819,6 +868,13 @@ private fun ProfileScreen(
         }
     }
 
+    if (publicationToDelete != null) AlertDialog(
+        onDismissRequest = { publicationToDelete = null },
+        title = { Text("Удалить публикацию?") },
+        text = { Text("Точно удалить из общего доступа? «${publicationToDelete!!.title}»") },
+        confirmButton = { TextButton(onClick = { val item = publicationToDelete!!; publicationToDelete = null; vm.deleteCloudPublication(item) }) { Text("Удалить", color = Color(0xFFFF7777)) } },
+        dismissButton = { TextButton(onClick = { publicationToDelete = null }) { Text("Отмена") } }
+    )
     if (uploadSong && sessionId != null) SongUploadDialog(sessionId, vm) { uploadSong = false }
     if (uploadAlbum && sessionId != null) AlbumUploadDialog(sessionId, nickname, vm) { uploadAlbum = false }
 }
@@ -834,6 +890,27 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 }
 
 @Composable
+private fun CoverPickerCard(cover: Uri?, onPick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF2A2110), Color(0xFF11141D))))
+            .clickable(onClick = onPick), contentAlignment = Alignment.Center) {
+            if (cover != null) AsyncImage(model = cover, contentDescription = "Предпросмотр обложки",
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.Album, null, tint = Ice, modifier = Modifier.size(54.dp))
+                Text("Выбрать обложку", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Квадратное изображение", color = Muted, fontSize = 11.sp)
+            }
+        }
+        OutlinedButton(onClick = onPick, modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) {
+            Icon(Icons.Default.Image, null); Spacer(Modifier.width(6.dp)); Text(if (cover == null) "Выбрать обложку" else "Заменить")
+        }
+    }
+}
+
+@Composable
 private fun SongUploadDialog(artistId: Long, vm: TrackBoxViewModel, onClose: () -> Unit) {
     var audio by remember { mutableStateOf<Uri?>(null) }
     var cover by remember { mutableStateOf<Uri?>(null) }
@@ -842,7 +919,7 @@ private fun SongUploadDialog(artistId: Long, vm: TrackBoxViewModel, onClose: () 
     var original by remember { mutableStateOf("") }
     var reupload by remember { mutableStateOf(false) }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { audio = it }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { cover = it }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { cover = it }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Выложить песню") },
@@ -860,8 +937,7 @@ private fun SongUploadDialog(artistId: Long, vm: TrackBoxViewModel, onClose: () 
                     Text("Перезалив", color = Color.White)
                 }
                 if (reupload) OutlinedTextField(original, { original = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Имя оригинального автора *") })
-                OutlinedButton(onClick = { coverPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Text(if (cover == null) "Выбрать обложку" else "Обложка выбрана") }
-                if (cover != null) AsyncImage(cover, null, Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)))
+                CoverPickerCard(cover = cover, onPick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
             }
         },
         confirmButton = {
@@ -902,7 +978,7 @@ private fun AlbumUploadDialog(artistId: Long, nickname: String, vm: TrackBoxView
             Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 OutlinedTextField(albumTitle, { albumTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название альбома") })
                 OutlinedTextField(artist, { artist = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Исполнитель") })
-                OutlinedButton(onClick = { coverPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Text(if (cover == null) "Обложка альбома" else "Обложка выбрана") }
+                CoverPickerCard(cover = cover, onPick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                 tracks.forEachIndexed { index, track ->
                     Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Column(Modifier.padding(9.dp)) {
