@@ -64,8 +64,8 @@ public class MainActivity extends Activity {
             getWindow().setNavigationBarContrastEnforced(false);
             getWindow().setStatusBarContrastEnforced(false);
         }
-        favorites.addAll(getPreferences(0).getStringSet("favorites", new HashSet<>()).stream().map(Long::parseLong).collect(java.util.stream.Collectors.toSet()));
-        playlist.addAll(getPreferences(0).getStringSet("playlist", new HashSet<>()).stream().map(Long::parseLong).collect(java.util.stream.Collectors.toSet()));
+        for (String id : getPreferences(0).getStringSet("favorites", new HashSet<>())) { try { favorites.add(Long.parseLong(id)); } catch (Exception ignored) {} }
+        for (String id : getPreferences(0).getStringSet("playlist", new HashSet<>())) { try { playlist.add(Long.parseLong(id)); } catch (Exception ignored) {} }
         buildShell();
         if (hasPermission()) loadSongs(); else requestPermission();
     }
@@ -283,7 +283,7 @@ public class MainActivity extends Activity {
     private View section(String s){TextView t=label(s,21,Color.WHITE,true);t.setPadding(dp(2),dp(5),0,dp(9));return t;}
     private void emptyState(String ic,String title,String desc){LinearLayout e=panel();e.setGravity(Gravity.CENTER);e.setPadding(dp(16),dp(22),dp(16),dp(22));e.addView(label(ic,34,YELLOW,true));e.addView(label(title,16,Color.WHITE,true));e.addView(label(desc,12,MUTED,false));content.addView(e,marginBottom(0,dp(10)));}
     private View action(String s){TextView t=label(s,14,YELLOW,true);t.setPadding(0,dp(12),0,0);return t;}
-    private View infoRow(String a,String b){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);l.setPadding(dp(14),dp(13),dp(14),dp(13));l.setBackground(rounded(PANEL,dp(13)));l.addView(label(a,14,Color.WHITE,true),new LinearLayout.LayoutParams(0,-2,1));l.addView(label(b,14,YELLOW,true));content.addView(l,marginBottom(0,dp(7)));return l;}
+    private View infoRow(String a,String b){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);l.setPadding(dp(14),dp(13),dp(14),dp(13));l.setBackground(rounded(PANEL,dp(13)));l.addView(label(a,14,Color.WHITE,true),new LinearLayout.LayoutParams(0,-2,1));l.addView(label(b,14,YELLOW,true));return l;}
     private View space(int w){View v=new View(this);v.setLayoutParams(new LinearLayout.LayoutParams(w,1));return v;}
     private LinearLayout.LayoutParams marginBottom(int top,int bottom){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=top;p.bottomMargin=bottom;return p;}
     private TextView control(String s,int z){TextView t=label(s,z,Color.WHITE,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(8),0,dp(8),0);return t;}
