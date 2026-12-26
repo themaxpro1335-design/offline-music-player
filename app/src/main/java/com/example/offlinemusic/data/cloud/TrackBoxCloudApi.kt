@@ -53,8 +53,14 @@ class TrackBoxCloudApi {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            val json = if (text.isBlank()) JSONObject() else JSONObject(text)
-            if (code !in 200..299) error(json.optString("error").ifBlank { "Ошибка облачного сервиса ($code)" })
+            val json = runCatching { if (text.isBlank()) JSONObject() else JSONObject(text) }.getOrElse {
+                if (code !in 200..299) error("Облачный сервис вернул HTTP $code: ${text.take(1200).ifBlank { it.message ?: "пустой ответ" }}")
+                error("Не удалось разобрать ответ облачного сервиса: ${it.message ?: text.take(1200)}")
+            }
+            if (code !in 200..299) {
+                val detail = json.optString("error").ifBlank { text.take(1200) }
+                error("Ошибка облачного сервиса HTTP $code: $detail")
+            }
             return json
         } finally {
             connection.disconnect()
@@ -139,11 +145,11 @@ class TrackBoxCloudApi {
 
     fun upload(bucket: String, file: File, contentType: String, session: String): String {
         val signed = request("create_upload", JSONObject().put("bucket", bucket).put("filename", file.name).put("contentType", contentType), session)
-        val path = signed.getString("path")
-        val token = signed.getString("token")
-        val encodedPath = path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-        val endpoint = "$base/storage/v1/object/upload/sign/$bucket/$encodedPath?token=$token"
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        val path = signed.optString("path").takeIf { it.isNotBlank() }
+            ?: error("Storage не вернул путь загружаемого файла")
+        val signedUrl = signed.optString("signedUrl").takeIf { it.startsWith("https://") }
+            ?: error("Storage не вернул корректную подписанную ссылку для загрузки ($bucket)")
+        val connection = (URL(signedUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "PUT"
             connectTimeout = 30000
             readTimeout = 120000
@@ -153,12 +159,18 @@ class TrackBoxCloudApi {
             setFixedLengthStreamingMode(file.length())
         }
         try {
-            file.inputStream().use { input -> connection.outputStream.use { output -> input.copyTo(output) } }
+            file.inputStream().use { input ->
+                connection.outputStream.use { output -> input.copyTo(output) }
+            }
             val code = connection.responseCode
             if (code !in 200..299) {
-                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                error("Не удалось загрузить файл ($code): $detail")
+                val detail = (connection.errorStream ?: connection.inputStream)
+                    .bufferedReader().use { it.readText() }.take(1600)
+                error("Storage: загрузка в бакет '$bucket' завершилась HTTP $code: ${detail.ifBlank { "сервер не вернул описание ошибки" }}")
             }
+        } catch (e: Exception) {
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            throw IllegalStateException("Storage: не удалось загрузить файл в бакет '$bucket' (файл ${file.name}, ${file.length()} байт): $detail", e)
         } finally {
             connection.disconnect()
         }
