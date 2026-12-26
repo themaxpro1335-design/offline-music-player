@@ -21,7 +21,7 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.SET_NULL
         )
     ],
-    indices = [Index("ownerArtistId"), Index("albumId")]
+    indices = [Index(value = ["ownerArtistId"]), Index(value = ["albumId"])]
 )
 data class SongEntity(
     @PrimaryKey(autoGenerate = true)
