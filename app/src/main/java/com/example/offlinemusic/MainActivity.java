@@ -28,6 +28,16 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -49,6 +59,11 @@ public class MainActivity extends Activity {
     private EditText searchBox;
     private final Handler handler = new Handler();
     private boolean changingSeek = false;
+    private static final String SUPABASE_URL = "https://nqbnhsbioqfmlqnkqxug.supabase.co";
+    private static final String SUPABASE_KEY = "sb_publishable_fd7rcODxRDlqtKbm9WFzIg_s13O0N42";
+    private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private String signedInEmail = "";
+    private String accessToken = "";
 
     private static class Song {
         long id; String title, artist;
@@ -175,15 +190,93 @@ public class MainActivity extends Activity {
         LinearLayout card=panel(); card.setGravity(Gravity.CENTER); card.setPadding(dp(18),dp(24),dp(18),dp(24));
         TextView avatar=label("♫",42,YELLOW,true); avatar.setGravity(Gravity.CENTER); avatar.setBackground(rounded(0xFF302718,dp(40)));
         card.addView(avatar,new LinearLayout.LayoutParams(dp(76),dp(76)));
-        card.addView(label("Мой ТрекБокс",21,Color.WHITE,true));
-        card.addView(label("Личный офлайн-плеер",12,MUTED,false));
+        card.addView(label(signedInEmail.isEmpty()?"Мой ТрекБокс":signedInEmail,17,Color.WHITE,true));
+        card.addView(label(signedInEmail.isEmpty()?"Личный офлайн-плеер":"Аккаунт ТрекБокса",12,MUTED,false));
         content.addView(card,marginBottom(0,dp(14)));
-        content.addView(infoRow("Всего песен",String.valueOf(songs.size())));
+        if (signedInEmail.isEmpty()) {
+            TextView account=action("✉  Войти или создать аккаунт");
+            account.setGravity(Gravity.CENTER);
+            account.setBackground(rounded(PANEL,dp(14)));
+            account.setPadding(dp(14),dp(15),dp(14),dp(15));
+            account.setOnClickListener(v->showAuthDialog());
+            content.addView(account,marginBottom(0,dp(14)));
+            content.addView(label("Регистрация по электронной почте. После регистрации подтверди адрес по письму.",12,MUTED,false));
+        } else {
+            TextView logout=action("Выйти из аккаунта");
+            logout.setOnClickListener(v->{signedInEmail="";accessToken="";showScreen("Профиль");});
+            content.addView(logout,marginBottom(0,dp(14)));
+        }
+        content.addView(infoRow("Всего песен на телефоне",String.valueOf(songs.size())));
         content.addView(infoRow("В избранном",String.valueOf(favorites.size())));
         content.addView(infoRow("В моём плейлисте",String.valueOf(playlist.size())));
         TextView rescan=action("↻  Обновить музыкальную библиотеку"); rescan.setOnClickListener(v->{loadSongs();showScreen("Профиль");});
         content.addView(rescan,marginBottom(0,dp(12)));
-        content.addView(label("ТрекБокс • версия 1.1",11,MUTED,false));
+        content.addView(label("Публикация авторских песен появится следующим этапом.",11,MUTED,false));
+        content.addView(label("ТрекБокс • версия 1.2",11,MUTED,false));
+    }
+
+    private void showAuthDialog() {
+        LinearLayout form=new LinearLayout(this); form.setOrientation(1); form.setPadding(dp(8),dp(6),dp(8),dp(2));
+        EditText email=new EditText(this); email.setSingleLine(true); email.setTextColor(Color.WHITE); email.setHintTextColor(MUTED);
+        email.setHint("Электронная почта"); email.setInputType(33); email.setBackground(rounded(PANEL,dp(12)));
+        email.setPadding(dp(12),0,dp(12),0); form.addView(email,new LinearLayout.LayoutParams(-1,dp(52)));
+        EditText password=new EditText(this); password.setSingleLine(true); password.setTextColor(Color.WHITE); password.setHintTextColor(MUTED);
+        password.setHint("Пароль (не менее 6 символов)"); password.setInputType(129); password.setBackground(rounded(PANEL,dp(12)));
+        password.setPadding(dp(12),0,dp(12),0); LinearLayout.LayoutParams pp=marginBottom(dp(10),dp(8)); form.addView(password,pp);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Аккаунт ТрекБокса").setView(form)
+            .setNegativeButton("Закрыть",null).create();
+        LinearLayout buttons=new LinearLayout(this); buttons.setOrientation(1);
+        TextView register=action("Создать аккаунт");
+        TextView login=action("У меня уже есть аккаунт");
+        buttons.addView(register); buttons.addView(login);
+        form.addView(buttons);
+        register.setOnClickListener(v->{String e=email.getText().toString().trim(),p=password.getText().toString(); if(!validCredentials(e,p))return; dialog.dismiss(); authenticate(e,p,true);});
+        login.setOnClickListener(v->{String e=email.getText().toString().trim(),p=password.getText().toString(); if(!validCredentials(e,p))return; dialog.dismiss(); authenticate(e,p,false);});
+        dialog.show();
+    }
+
+    private boolean validCredentials(String email,String password) {
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) { toast("Проверь адрес электронной почты"); return false; }
+        if (password.length()<6) { toast("Пароль должен содержать минимум 6 символов"); return false; }
+        return true;
+    }
+
+    private void authenticate(String email,String password,boolean register) {
+        toast(register?"Создаём аккаунт…":"Выполняем вход…");
+        network.execute(()->{
+            HttpURLConnection connection=null;
+            try {
+                String endpoint=register?"/auth/v1/signup":"/auth/v1/token?grant_type=password";
+                URL url=new URL(SUPABASE_URL+endpoint);
+                connection=(HttpURLConnection)url.openConnection();
+                connection.setRequestMethod("POST"); connection.setConnectTimeout(15000); connection.setReadTimeout(15000);
+                connection.setDoOutput(true); connection.setRequestProperty("Content-Type","application/json");
+                connection.setRequestProperty("apikey",SUPABASE_KEY);
+                JSONObject body=new JSONObject(); body.put("email",email); body.put("password",password);
+                byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
+                try(OutputStream out=connection.getOutputStream()){out.write(bytes);}
+                int code=connection.getResponseCode();
+                InputStream stream=(code>=200&&code<300)?connection.getInputStream():connection.getErrorStream();
+                StringBuilder response=new StringBuilder();
+                if(stream!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null)response.append(line);}
+                JSONObject json=new JSONObject(response.toString());
+                if(code>=200&&code<300) {
+                    String token=json.optString("access_token","");
+                    runOnUiThread(()->{
+                        if(!token.isEmpty()) {
+                            signedInEmail=email; accessToken=token; showScreen("Профиль"); toast("Ты вошёл в ТрекБокс!");
+                        } else {
+                            toast("Письмо отправлено! Подтверди почту, затем войди в аккаунт.");
+                        }
+                    });
+                } else {
+                    String message=json.optString("msg",json.optString("message",json.optString("error_description","Не удалось выполнить запрос")));
+                    runOnUiThread(()->toast(message));
+                }
+            } catch(Exception ex) {
+                runOnUiThread(()->toast("Ошибка подключения. Проверь интернет и попробуй ещё раз."));
+            } finally { if(connection!=null)connection.disconnect(); }
+        });
     }
 
     private void addSongRows(ArrayList<Song> list,boolean actions){addRowsInto(content,list,actions);}
