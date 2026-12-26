@@ -100,7 +100,7 @@ class TrackBoxRepository(context: Context) {
         account.artistId
     }
 
-    suspend fun logout() = sessionStore.clearSession()
+    suspend fun logout() {\n        val current = sessionStore.session.first()\n        if (!current.cloudToken.isNullOrBlank()) runCatching { withContext(Dispatchers.IO) { cloud.logout(current.cloudToken) } }\n        sessionStore.clearSession()\n    }
 
     suspend fun performerName(artistId: Long): String? = accounts.findById(artistId)?.performerName
 
@@ -179,8 +179,8 @@ class TrackBoxRepository(context: Context) {
             coverPath = draft.coverUri?.let(storage::copyCover)
             val cloudSession = sessionStore.session.first()
             val token = cloudSession.cloudToken ?: error("Войди в облачный аккаунт заново")
-            val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(audioPath!!), "audio/*", token) }
-            val remoteCover = if (coverPath != null) withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath!!), "image/*", token) } else null
+            val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(audioPath!!), audioMime(File(audioPath!!)), token) }
+            val remoteCover = if (coverPath != null) withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath!!), imageMime(File(coverPath!!)), token) } else null
             withContext(Dispatchers.IO) {
                 cloud.publishSong(draft.title.trim(), draft.lyrics, draft.isCoverOrReupload, draft.originalAuthorName,
                     remoteAudio, remoteCover, token)
@@ -217,11 +217,11 @@ class TrackBoxRepository(context: Context) {
             val coverPath = draft.coverUri?.let { storage.copyCover(it).also(copiedFiles::add) }
             val cloudSession = sessionStore.session.first()
             val token = cloudSession.cloudToken ?: error("Войди в облачный аккаунт заново")
-            val remoteCover = if (coverPath != null) withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath), "image/*", token) } else null
+            val remoteCover = if (coverPath != null) withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath), imageMime(File(coverPath)), token) } else null
             val remoteTracks = JSONArray()
             for (track in draft.tracks) {
                 val localFile = storage.copyAudio(track.audioUri).also(copiedFiles::add)
-                val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(localFile), "audio/*", token) }
+                val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(localFile), audioMime(File(localFile)), token) }
                 remoteTracks.put(JSONObject().put("title", track.title).put("lyrics", track.lyrics).put("audioPath", remoteAudio))
             }
             withContext(Dispatchers.IO) { cloud.publishAlbum(draft.title.trim(), remoteCover, remoteTracks, token) }
@@ -284,7 +284,7 @@ class TrackBoxRepository(context: Context) {
     suspend fun songsForIds(ids: List<Long>): List<SongEntity> =
         if (ids.isEmpty()) emptyList() else songs.findByIds(ids)
 
-    private fun passwordHash(password: String, salt: ByteArray): String {
+    private fun audioMime(file: File): String = when (file.extension.lowercase()) {\n        "mp3" -> "audio/mpeg"; "m4a", "mp4" -> "audio/mp4"; "wav" -> "audio/wav"; "ogg" -> "audio/ogg"; "flac" -> "audio/flac"; "aac" -> "audio/aac"; else -> "application/octet-stream"\n    }\n\n    private fun imageMime(file: File): String = when (file.extension.lowercase()) {\n        "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; else -> "image/jpeg"\n    }\n\n    private fun passwordHash(password: String, salt: ByteArray): String {
         val spec = PBEKeySpec(password.toCharArray(), salt, 120_000, 256)
         return try {
             SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
