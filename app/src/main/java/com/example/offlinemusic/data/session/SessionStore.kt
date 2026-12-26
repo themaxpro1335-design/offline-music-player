@@ -14,7 +14,9 @@ private val Context.sessionDataStore by preferencesDataStore(name = "trackbox_se
 data class SessionData(
     val artistId: Long? = null,
     val nickname: String? = null,
-    val isLoggedIn: Boolean = false
+    val isLoggedIn: Boolean = false,
+    val remoteArtistId: String? = null,
+    val cloudToken: String? = null
 )
 
 class SessionStore(private val context: Context) {
@@ -23,15 +25,19 @@ class SessionStore(private val context: Context) {
         SessionData(
             artistId = preferences[ARTIST_ID],
             nickname = preferences[NICKNAME],
-            isLoggedIn = preferences[IS_LOGGED_IN] ?: false
+            isLoggedIn = preferences[IS_LOGGED_IN] ?: false,
+            remoteArtistId = preferences[REMOTE_ARTIST_ID],
+            cloudToken = preferences[CLOUD_TOKEN]
         )
     }
 
-    suspend fun saveSession(artistId: Long, nickname: String) {
+    suspend fun saveSession(artistId: Long, nickname: String, remoteArtistId: String? = null, cloudToken: String? = null) {
         context.sessionDataStore.edit { preferences ->
             preferences[ARTIST_ID] = artistId
             preferences[NICKNAME] = nickname
             preferences[IS_LOGGED_IN] = true
+            if (remoteArtistId != null) preferences[REMOTE_ARTIST_ID] = remoteArtistId else preferences.remove(REMOTE_ARTIST_ID)
+            if (cloudToken != null) preferences[CLOUD_TOKEN] = cloudToken else preferences.remove(CLOUD_TOKEN)
         }
     }
 
@@ -40,6 +46,8 @@ class SessionStore(private val context: Context) {
             preferences.remove(ARTIST_ID)
             preferences.remove(NICKNAME)
             preferences[IS_LOGGED_IN] = false
+            preferences.remove(REMOTE_ARTIST_ID)
+            preferences.remove(CLOUD_TOKEN)
         }
     }
 
@@ -47,5 +55,7 @@ class SessionStore(private val context: Context) {
         val ARTIST_ID = longPreferencesKey("artist_id")
         val NICKNAME = stringPreferencesKey("nickname")
         val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
+        val REMOTE_ARTIST_ID = stringPreferencesKey("remote_artist_id")
+        val CLOUD_TOKEN = stringPreferencesKey("cloud_token")
     }
 }
