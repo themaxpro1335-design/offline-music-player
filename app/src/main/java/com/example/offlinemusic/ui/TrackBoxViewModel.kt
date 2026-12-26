@@ -308,7 +308,7 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             action().onSuccess {
                 _message.value = successMessage
-                if (refreshCatalog) refreshCloudCatalog()
+                if (refreshCatalog) { refreshCloudCatalog(); loadMyPublications() }
             }.onFailure { error ->
                 _message.value = error.message?.takeIf { it.isNotBlank() }
                     ?: "Не удалось выполнить действие. Проверь интернет и попробуй ещё раз."
