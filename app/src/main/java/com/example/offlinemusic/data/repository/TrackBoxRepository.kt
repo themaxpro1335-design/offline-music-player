@@ -100,7 +100,11 @@ class TrackBoxRepository(context: Context) {
         account.artistId
     }
 
-    suspend fun logout() {\n        val current = sessionStore.session.first()\n        if (!current.cloudToken.isNullOrBlank()) runCatching { withContext(Dispatchers.IO) { cloud.logout(current.cloudToken) } }\n        sessionStore.clearSession()\n    }
+    suspend fun logout() {
+        val current = sessionStore.session.first()
+        if (!current.cloudToken.isNullOrBlank()) runCatching { withContext(Dispatchers.IO) { cloud.logout(current.cloudToken) } }
+        sessionStore.clearSession()
+    }
 
     suspend fun performerName(artistId: Long): String? = accounts.findById(artistId)?.performerName
 
