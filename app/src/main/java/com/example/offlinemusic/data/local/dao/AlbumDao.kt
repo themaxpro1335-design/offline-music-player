@@ -27,4 +27,7 @@ interface AlbumDao {
 
     @Query("DELETE FROM albums WHERE albumId = :albumId")
     suspend fun deleteById(albumId: Long)
+
+    @Query("SELECT COUNT(*) FROM albums WHERE coverPath = :path AND albumId != :exceptAlbumId")
+    suspend fun countOtherCoverReferences(path: String, exceptAlbumId: Long): Int
 }
