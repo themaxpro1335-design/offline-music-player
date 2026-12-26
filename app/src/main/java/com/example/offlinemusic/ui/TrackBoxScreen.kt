@@ -88,6 +88,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
         } else {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 Header(onRefresh = { vm.scanDeviceAudio(); tab = "Главная" })
+                Box(Modifier.weight(1f)) {
                 when (tab) {
                     "Главная" -> HomeScreen(
                         songs = songs,
@@ -140,6 +141,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onFavorite = vm::toggleFavorite
                     )
                     else -> SongLibrary("Все песни", songs, favorites, { selectedSong = it; vm.playSong(it); playing = true }, vm::toggleFavorite)
+                }
                 }
                 Spacer(Modifier.height(8.dp))
                 if (selectedSong != null) MiniPlayer(
@@ -235,7 +237,7 @@ private fun HomeScreen(
     onPlay: (SongEntity) -> Unit,
     onFavorite: (SongEntity) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().weight(1f)) {
+    Column(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Box(
