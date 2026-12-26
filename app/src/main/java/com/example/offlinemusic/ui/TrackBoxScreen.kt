@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +46,7 @@ import com.example.offlinemusic.ui.theme.TrackBoxTheme
 import java.io.File
 
 private val Night = Color(0xFF0B0B0D)
-private val Panel = Color(0xFF17171B)
+private val Panel = Color(0xFF1C1F2A)
 private val Ice = Color(0xFFFFCC00)
 private val Blue = Color(0xFFFFB800)
 private val Muted = Color(0xFF9A9AA2)
@@ -100,7 +101,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                 durationMs = playbackState.durationMs
             )
         } else {
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
                 Header(onSearch = { tab = "Поиск" }, onSettings = { vm.scanDeviceAudio(); showThemeDialog = true })
                 Box(Modifier.weight(1f)) {
                 when (tab) {
@@ -204,18 +205,21 @@ private fun Header(onSearch:()->Unit,onSettings:()->Unit) {
 @Composable
 private fun HomeScreen(songs:List<SongEntity>,favorites:List<SongEntity>,onAll:()->Unit,onFavorites:()->Unit,onPlaylist:()->Unit,onWave:()->Unit,onPlay:(SongEntity)->Unit,onFavorite:(SongEntity)->Unit) {
  var page by remember { mutableIntStateOf(0) }
- LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
+ LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   item {
    Column {
-    Box(Modifier.fillMaxWidth().height(205.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF292214),Color(0xFF111014),Color(0xFF08090C)))).clickable{onWave()}) {
+    Box(Modifier.fillMaxWidth().height(205.dp).shadow(12.dp,RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xFF1C1F2A),Color(0xFF12141C)))).clickable{onWave()}) {
      Canvas(Modifier.fillMaxSize()) {
       val w=size.width; val h=size.height
-      drawCircle(Color(0xFFFFE6A0),w*.105f,androidx.compose.ui.geometry.Offset(w*.78f,h*.24f))
-      for(i in 0..14){val x=i*w/14f;val y=h*.68f;val p=androidx.compose.ui.graphics.Path().apply{moveTo(x,y-h*.18f);lineTo(x-w*.06f,y+h*.15f);lineTo(x+w*.06f,y+h*.15f);close()};drawPath(p,Color(0xFF07100D))}
+      drawCircle(Color(0x18FFE6A0),w*.19f,androidx.compose.ui.geometry.Offset(w*.78f,h*.24f))
+      drawCircle(Color(0x22FFE6A0),w*.14f,androidx.compose.ui.geometry.Offset(w*.78f,h*.24f))
+      drawCircle(Color(0xFFFFE6B0),w*.085f,androidx.compose.ui.geometry.Offset(w*.78f,h*.24f))
+      for(i in 0..14){val x=i*w/14f;val y=h*.68f;val p=androidx.compose.ui.graphics.Path().apply{moveTo(x,y-h*.20f);quadraticTo(x-w*.015f,y-h*.06f,x-w*.055f,y+h*.12f);quadraticTo(x,y+h*.09f,x+w*.055f,y+h*.12f);close()};drawPath(p,Color(0xFF07100D))}
       val house=androidx.compose.ui.graphics.Path().apply{moveTo(w*.70f,h*.78f);lineTo(w*.84f,h*.62f);lineTo(w*.98f,h*.78f);lineTo(w*.98f,h);lineTo(w*.70f,h);close()};drawPath(house,Color(0xFF3B2617))
       drawRect(Color(0xFFFFC45B),androidx.compose.ui.geometry.Offset(w*.75f,h*.83f),androidx.compose.ui.geometry.Size(w*.05f,h*.08f));drawRect(Color(0xFFFFC45B),androidx.compose.ui.geometry.Offset(w*.87f,h*.83f),androidx.compose.ui.geometry.Size(w*.05f,h*.08f))
-      val wave=androidx.compose.ui.graphics.Path().apply{moveTo(0f,h*.92f);for(i in 0..100)lineTo(w*i/100f,h*(.92f+.025f*kotlin.math.sin(i*.4f)))}
-      drawPath(wave,Color(0xFFFFCC00),style=androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+      val wave=androidx.compose.ui.graphics.Path().apply{moveTo(0f,h*.92f);cubicTo(w*.22f,h*.84f,w*.34f,h*.98f,w*.52f,h*.91f);cubicTo(w*.70f,h*.84f,w*.82f,h*.98f,w,h*.90f)}
+      drawPath(wave,Color(0x33FFCC00),style=androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round))
+      drawPath(wave,Brush.horizontalGradient(listOf(Color(0x00FFCC00),Color(0xFFFFD66B),Color(0xFFFFCC00))),style=androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round))
      }
      Column(Modifier.align(Alignment.CenterStart).padding(start=18.dp,end=125.dp)){Text("♡",color=Ice,fontSize=27.sp);Text(if(page==0)"Твоя музыка\nвсегда с тобой" else if(page==1)"Твой ритм.\nТвои моменты" else "Зима звучит\nпо-особенному",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold,lineHeight=27.sp);Text("МОЯ ВОЛНА",color=Ice,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)}
     }
@@ -236,7 +240,7 @@ private fun HomeScreen(songs:List<SongEntity>,favorites:List<SongEntity>,onAll:(
 }
 @Composable
 private fun MusicTile(icon:String,title:String,subtitle:String,onClick:()->Unit,modifier:Modifier=Modifier) {
- Surface(modifier.height(91.dp).clickable(onClick=onClick),color=Panel,shape=RoundedCornerShape(17.dp),border=androidx.compose.foundation.BorderStroke(1.dp,GoldLine),shadowElevation=5.dp){Row(Modifier.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){Text(icon,color=Ice,fontSize=27.sp,fontWeight=FontWeight.Bold);Column(Modifier.weight(1f).padding(start=9.dp)){Text(title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text(subtitle,color=Muted,fontSize=10.sp)};Text("›",color=Ice,fontSize=23.sp)}}
+ Surface(modifier.height(91.dp).clickable(onClick=onClick),color=Panel,shape=RoundedCornerShape(17.dp),border=androidx.compose.foundation.BorderStroke(0.8.dp,Brush.linearGradient(listOf(Color(0x77FFCC66),Color(0x334A7BA8)))),shadowElevation=8.dp){Row(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1C1F2A),Color(0xFF12141C))),RoundedCornerShape(17.dp)).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){Text(icon,color=Ice,fontSize=27.sp,fontWeight=FontWeight.Bold);Column(Modifier.weight(1f).padding(start=9.dp)){Text(title,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text(subtitle,color=Muted,fontSize=10.sp)};Text("›",color=Ice,fontSize=23.sp)}}
 }
 
 @Composable
@@ -252,7 +256,7 @@ private fun SongLibrary(
         Text(songs.size.toString() + " треков", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         if (songs.isEmpty()) EmptyCard("♫", "Здесь пока пусто", "Добавь музыку через Профиль.")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(songs, key = { it.songId }) { song ->
                 SongRow(song, favorites.any { it.songId == song.songId }, { onPlay(song) }, { onFavorite(song) })
             }
@@ -284,7 +288,7 @@ private fun SearchScreen(
                 cursorColor = Ice
             )
         )
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(songs, key = { it.songId }) { song ->
                 SongRow(song, favorites.any { it.songId == song.songId }, { onPlay(song) }, { onFavorite(song) })
             }
@@ -297,17 +301,17 @@ private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onF
     Surface(
         color = Panel,
         shape = RoundedCornerShape(15.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x222D83C5))
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, Brush.linearGradient(listOf(Color(0x66FFCC66), Color(0x334A7BA8)))), shadowElevation = 7.dp
     ) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(horizontal = 10.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1C1F2A), Color(0xFF12141C))), RoundedCornerShape(16.dp)).clickable(onClick = onPlay).padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (song.coverPath != null) {
                 AsyncImage(model = File(song.coverPath), contentDescription = "Обложка",
-                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)))
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             } else {
-                Box(Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF23466D)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF34445B), Color(0xFF171A22)))), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.MusicNote, null, tint = Ice)
                 }
             }
@@ -336,12 +340,12 @@ private fun MiniPlayer(
     onFavorite: () -> Unit, onSeek: (Long) -> Unit
 ) {
     Surface(Modifier.fillMaxWidth().padding(bottom = 7.dp).clickable(onClick = onOpen),
-        color = Color(0xF817171B), shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), shadowElevation = 9.dp) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        color = Color(0xF8171A22), shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, Brush.linearGradient(listOf(Color(0x88FFCC66), Color(0x334A7BA8)))), shadowElevation = 12.dp) {
+        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1C1F2A),Color(0xFF12141C))),RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (song.coverPath != null) AsyncImage(File(song.coverPath), null, Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)))
-                else Box(Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF302817)), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice) }
+                if (song.coverPath != null) AsyncImage(File(song.coverPath), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                else Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF34445B),Color(0xFF171A22)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice) }
                 Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
                     Text(song.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
                     Text(song.artistName, color = Muted, fontSize = 10.sp, maxLines = 1)
@@ -468,8 +472,8 @@ private fun CloudCatalogScreen(
                 items(albums, key = { it.id }) { album ->
                     Surface(color = Panel, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), modifier = Modifier.width(145.dp)) {
                         Column(Modifier.padding(10.dp)) {
-                            if (album.coverPath != null) AsyncImage(api.publicUrl("covers", album.coverPath), null, Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                            else Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF292214)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Album, null, tint = Ice, modifier = Modifier.size(34.dp)) }
+                            if (album.coverPath != null) AsyncImage(api.publicUrl("covers", album.coverPath), null, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            else Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF34445B),Color(0xFF171A22)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.Album, null, tint = Ice, modifier = Modifier.size(34.dp)) }
                             Text(album.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
                             Text(album.artistName, color = Muted, fontSize = 10.sp, maxLines = 1)
                         }
@@ -488,8 +492,8 @@ private fun CloudCatalogScreen(
             items(songs, key = { it.id }) { song ->
                 Surface(color = Panel, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (song.coverPath != null) AsyncImage(api.publicUrl("covers", song.coverPath), null, Modifier.size(58.dp).clip(RoundedCornerShape(11.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                        else Box(Modifier.size(58.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF302817)), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice, modifier = Modifier.size(27.dp)) }
+                        if (song.coverPath != null) AsyncImage(api.publicUrl("covers", song.coverPath), null, Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        else Box(Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF34445B),Color(0xFF171A22)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice, modifier = Modifier.size(27.dp)) }
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                             Text(song.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(song.artistName, color = Muted, fontSize = 11.sp, maxLines = 1)
