@@ -84,30 +84,32 @@ async function removeStorageObjects(bucket: "tracks" | "covers", paths: string[]
 }
 async function signedUpload(bucket: "tracks" | "covers", artistId: string, filename: string, contentType: string) {
   const safe = filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-90) || "file";
-  // Storage object paths are relative to the bucket and must never start with "/".
+  // A Storage object path is relative to the bucket: artistId/filename (never bucket/artistId/...).
   const path = artistId + "/" + crypto.randomUUID() + "-" + safe;
-  if (!path || path.startsWith("/")) throw new Error("Некорректный путь файла для Storage");
+  if (!path || path.startsWith("/") || path.startsWith(bucket + "/") ||
+      path.split("/").some(part => !part || part === "." || part === "..")) {
+    throw new Error("Некорректный путь файла для Storage (" + bucket + ")");
+  }
 
   const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path, { upsert: false });
   if (error) throw new Error("Storage createSignedUploadUrl (" + bucket + "): " + error.message);
 
-  const rawSignedUrl = String(data.signedUrl ?? "");
-  if (!rawSignedUrl) throw new Error("Storage не вернул signedUrl для бакета " + bucket);
-  // supabase-js returns "/object/upload/sign/..."; the REST endpoint needs "/storage/v1".
-  const uploadUrl = rawSignedUrl.startsWith("http://") || rawSignedUrl.startsWith("https://")
-    ? rawSignedUrl
-    : URL.replace(/\/+$/, "") + (
-        rawSignedUrl.startsWith("/storage/v1/")
-          ? rawSignedUrl
-          : "/storage/v1" + (rawSignedUrl.startsWith("/") ? rawSignedUrl : "/" + rawSignedUrl)
-      );
+  const token = String(data.token ?? "");
+  if (!token) throw new Error("Storage не вернул токен подписанной загрузки для бакета " + bucket);
+
+  // Build the canonical REST endpoint from the project URL, bucket, object path and signed token.
+  // This is the same endpoint used internally by supabase-js uploadToSignedUrl().
+  const encodedPath = path.split("/").map(part => encodeURIComponent(part)).join("/");
+  const uploadUrl = URL.replace(/\/+$/, "") +
+    "/storage/v1/object/upload/sign/" + bucket + "/" + encodedPath +
+    "?token=" + encodeURIComponent(token);
 
   return {
     path,
-    token: data.token,
+    token,
     signedUrl: uploadUrl,
     uploadUrl,
-    publicUrl: URL.replace(/\/+$/, "") + "/storage/v1/object/public/" + bucket + "/" + path,
+    publicUrl: URL.replace(/\/+$/, "") + "/storage/v1/object/public/" + bucket + "/" + encodedPath,
     contentType,
   };
 }
