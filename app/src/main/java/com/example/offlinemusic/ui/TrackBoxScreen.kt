@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +36,7 @@ import com.example.offlinemusic.data.local.entity.SongEntity
 import com.example.offlinemusic.data.repository.AlbumDraft
 import com.example.offlinemusic.data.repository.AlbumTrackDraft
 import com.example.offlinemusic.data.repository.SongDraft
+import com.example.offlinemusic.ui.theme.TrackBoxTheme
 import java.io.File
 
 private val Night = Color(0xFF07152F)
