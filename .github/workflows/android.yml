@@ -1,8 +1,8 @@
 name: Build TrackBox APK
 
 concurrency:
-  group: trackbox-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: trackbox-build-${{ github.run_id }}
+  cancel-in-progress: false
 
 on:
   workflow_dispatch:
