@@ -96,6 +96,8 @@ class TrackBoxRepository(context: Context) {
 
     suspend fun logout() = sessionStore.clearSession()
 
+    suspend fun performerName(artistId: Long): String? = accounts.findById(artistId)?.performerName
+
     suspend fun scanDeviceAudio(): Result<Int> = runCatching {
         val libraryNickname = "trackbox_device_library"
         val localAccount = accounts.findByNickname(libraryNickname) ?: run {
