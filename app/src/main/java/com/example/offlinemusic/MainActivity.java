@@ -197,21 +197,6 @@ public class MainActivity extends Activity {
         if(list.isEmpty()) emptyState("▤","Плейлист пуст","Открой «Все песни» и нажми ＋ рядом с нужным треком.");
     }
 
-    private void showMySongs() {
-        content.addView(section("Мои песни (моей группы)"));
-        LinearLayout card=panel();
-        card.setGravity(Gravity.CENTER);
-        card.setPadding(dp(18),dp(24),dp(18),dp(24));
-        TextView icon=label("♫",42,YELLOW,true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(rounded(0xFF302718,dp(40)));
-        card.addView(icon,new LinearLayout.LayoutParams(dp(76),dp(76)));
-        card.addView(label("Музыка моей группы",17,Color.WHITE,true));
-        card.addView(label("Здесь будут твои опубликованные песни и альбомы.",12,MUTED,false));
-        content.addView(card,marginBottom(0,dp(14)));
-        emptyState("♫","Публикаций пока нет","После создания аккаунта исполнителя здесь появятся твои песни и альбомы.");
-    }
-
     private void showProfile() {
         content.addView(section("Профиль"));
         LinearLayout card=panel(); card.setGravity(Gravity.CENTER); card.setPadding(dp(18),dp(24),dp(18),dp(24));
