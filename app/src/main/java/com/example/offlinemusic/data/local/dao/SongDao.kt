@@ -20,4 +20,8 @@ interface SongDao {
     suspend fun findByTitleAndArtist(artistId: Long, title: String, artist: String): SongEntity?
     @Query("UPDATE songs SET isFavorite = :favorite WHERE songId = :songId") suspend fun setFavorite(songId: Long, favorite: Boolean)
     @Query("DELETE FROM songs WHERE songId = :songId") suspend fun deleteById(songId: Long)
+    @Query("SELECT COUNT(*) FROM songs WHERE coverPath = :path AND songId != :exceptSongId") suspend fun countOtherCoverReferences(path: String, exceptSongId: Long): Int
+    @Query("SELECT COUNT(*) FROM songs WHERE audioPath = :path AND songId != :exceptSongId") suspend fun countOtherAudioReferences(path: String, exceptSongId: Long): Int
+    @Query("SELECT * FROM songs WHERE albumId = :albumId") suspend fun findByAlbumId(albumId: Long): List<SongEntity>
+    @Query("DELETE FROM songs WHERE albumId = :albumId") suspend fun deleteByAlbumId(albumId: Long)
 }
