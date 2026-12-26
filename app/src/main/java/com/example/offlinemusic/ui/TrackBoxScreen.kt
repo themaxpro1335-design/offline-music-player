@@ -767,6 +767,7 @@ private fun ProfileScreen(
     var uploadSong by remember { mutableStateOf(false) }
     var uploadAlbum by remember { mutableStateOf(false) }
     val performerName by vm.performerName.collectAsStateWithLifecycle()
+    val myPublications by vm.myPublications.collectAsStateWithLifecycle()
     var publicationToDelete by remember { mutableStateOf<CloudPublication?>(null) }
     LaunchedEffect(sessionId) {
         vm.loadPerformerName(sessionId)
