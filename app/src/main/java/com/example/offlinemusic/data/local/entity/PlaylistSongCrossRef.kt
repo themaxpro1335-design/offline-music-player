@@ -21,7 +21,7 @@ import androidx.room.Index
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("songId")]
+    indices = [Index(value = ["songId"])]
 )
 data class PlaylistSongCrossRef(
     val playlistId: Long,
