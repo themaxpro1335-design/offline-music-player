@@ -498,7 +498,7 @@ private fun CloudCatalogScreen(
                         FilledTonalButton(onClick = { onDownload(song) }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFF332A16), contentColor = Ice), contentPadding = PaddingValues(horizontal = 9.dp, vertical = 7.dp)) {
                             Icon(Icons.Default.Download, null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Скачать", fontSize = 10.sp)
+                            Text("Скачать в офлайн", fontSize = 9.sp)
                         }
                     }
                 }
