@@ -50,7 +50,8 @@ class PlaybackManager(context: Context) {
                 )
                 .build()
         }
-        controller.setMediaItems(mediaItems, startIndex.coerceIn(mediaItems.indices))
+        controller.setMediaItems(mediaItems)
+        controller.seekTo(startIndex.coerceIn(mediaItems.indices), 0L)
         controller.shuffleModeEnabled = shuffle
         controller.repeatMode = if (shuffle) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         controller.prepare()
