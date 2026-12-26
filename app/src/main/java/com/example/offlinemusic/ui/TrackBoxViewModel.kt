@@ -3,8 +3,8 @@ package com.example.offlinemusic.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.offlinemusic.data.local.entity.SessionData
 import com.example.offlinemusic.data.local.entity.SongEntity
+import com.example.offlinemusic.data.session.SessionData
 import com.example.offlinemusic.data.repository.AlbumDraft
 import com.example.offlinemusic.data.repository.SongDraft
 import com.example.offlinemusic.data.repository.TrackBoxRepository
@@ -20,7 +20,7 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     private val repository = TrackBoxRepository(application)
     private val playback = PlaybackManager(application)
 
-    val session = repository.session.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val session = repository.session.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionData())
     val songs = repository.allSongs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val favorites = repository.favorites.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val wave = repository.wave.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
