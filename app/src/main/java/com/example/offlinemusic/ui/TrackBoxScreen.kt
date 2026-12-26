@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -60,30 +61,34 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val playbackState by vm.playbackState.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf("Главная") }
     var selectedSong by remember { mutableStateOf<SongEntity?>(null) }
     var fullPlayer by remember { mutableStateOf(false) }
-    var playing by remember { mutableStateOf(false) }
-    var shuffled by remember { mutableStateOf(false) }
-    var repeating by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    LaunchedEffect(playbackState.mediaId, songs) {
+        val activeId = playbackState.mediaId?.toLongOrNull()
+        if (activeId != null) songs.firstOrNull { it.songId == activeId }?.let { selectedSong = it }
+    }
 
     Box(Modifier.fillMaxSize().background(Night)) {
         WinterBackdrop()
         if (fullPlayer && selectedSong != null) {
             FullPlayer(
                 song = selectedSong!!,
-                playing = playing,
-                shuffled = shuffled,
-                repeating = repeating,
+                playing = playbackState.isPlaying,
+                shuffled = playbackState.shuffle,
+                repeating = playbackState.repeat,
                 onClose = { fullPlayer = false },
-                onPlay = { vm.togglePlayback(); playing = !playing },
+                onPlay = vm::togglePlayback,
                 onPrevious = { vm.previousTrack() },
                 onNext = { vm.nextTrack() },
-                onShuffle = { shuffled = !shuffled; vm.setShuffle(shuffled) },
-                onRepeat = { repeating = !repeating; vm.setRepeat(repeating) },
+                onShuffle = { vm.setShuffle(!playbackState.shuffle) },
+                onRepeat = { vm.setRepeat(!playbackState.repeat) },
                 onFavorite = { vm.toggleFavorite(selectedSong!!) },
-                isFavorite = favorites.any { it.songId == selectedSong!!.songId }
+                isFavorite = favorites.any { it.songId == selectedSong!!.songId },
+                positionMs = playbackState.positionMs,
+                durationMs = playbackState.durationMs
             )
         } else {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -101,24 +106,23 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                             if (songs.isNotEmpty()) {
                                 selectedSong = songs.random()
                                 vm.playMyWave()
-                                playing = true
                             }
                         },
-                        onPlay = { song -> selectedSong = song; vm.playSong(song); playing = true },
+                        onPlay = { song -> selectedSong = song; vm.playSong(song) },
                         onFavorite = vm::toggleFavorite
                     )
                     "Все песни" -> SongLibrary(
                         title = "Все песни",
                         songs = songs,
                         favorites = favorites,
-                        onPlay = { selectedSong = it; vm.playSong(it); playing = true },
+                        onPlay = { selectedSong = it; vm.playSong(it) },
                         onFavorite = vm::toggleFavorite
                     )
                     "Избранное" -> SongLibrary(
                         title = "Избранное",
                         songs = favorites,
                         favorites = favorites,
-                        onPlay = { selectedSong = it; vm.playFavorites(); playing = true },
+                        onPlay = { selectedSong = it; vm.playFavorites() },
                         onFavorite = vm::toggleFavorite
                     )
                     "Плейлисты" -> PlaylistScreen(playlists.map { it.title }, vm)
@@ -140,15 +144,16 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onPlay = { selectedSong = it; vm.playSong(it); playing = true },
                         onFavorite = vm::toggleFavorite
                     )
-                    else -> SongLibrary("Все песни", songs, favorites, { selectedSong = it; vm.playSong(it); playing = true }, vm::toggleFavorite)
+                    else -> SongLibrary("Все песни", songs, favorites, { selectedSong = it; vm.playSong(it) }, vm::toggleFavorite)
                 }
                 }
                 Spacer(Modifier.height(8.dp))
                 if (selectedSong != null) MiniPlayer(
                     song = selectedSong!!,
-                    playing = playing,
+                    playing = playbackState.isPlaying,
+                    progress = if (playbackState.durationMs > 0L) (playbackState.positionMs.toFloat() / playbackState.durationMs).coerceIn(0f, 1f) else 0f,
                     onOpen = { fullPlayer = true },
-                    onPlay = { vm.togglePlayback(); playing = !playing },
+                    onPlay = vm::togglePlayback,
                     onPrevious = vm::previousTrack,
                     onNext = vm::nextTrack
                 )
@@ -402,7 +407,8 @@ private fun MiniPlayer(
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    progress: Float
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp).clickable(onClick = onOpen),
@@ -427,7 +433,7 @@ private fun MiniPlayer(
                 }
                 IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, null, tint = Color.White) }
             }
-            LinearProgressIndicator(progress = { 0.28f }, modifier = Modifier.fillMaxWidth().height(2.dp).clip(CircleShape),
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(2.dp).clip(CircleShape),
                 color = Ice, trackColor = Color(0x5538BDF8))
         }
     }
@@ -446,12 +452,14 @@ private fun FullPlayer(
     onShuffle: () -> Unit,
     onRepeat: () -> Unit,
     onFavorite: () -> Unit,
-    isFavorite: Boolean
+    isFavorite: Boolean,
+    positionMs: Long,
+    durationMs: Long
 ) {
     var lyricsTab by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF12345A), Night, Color.Black)))) {
         if (song.coverPath != null) {
-            AsyncImage(File(song.coverPath), null, Modifier.fillMaxSize(), alpha = .12f)
+            AsyncImage(File(song.coverPath), null, Modifier.fillMaxSize().blur(22.dp), alpha = .18f)
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp)) {
             Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -474,10 +482,10 @@ private fun FullPlayer(
                 Text(song.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                 Text(song.artistName, color = Muted, fontSize = 15.sp)
                 Spacer(Modifier.height(24.dp))
-                LinearProgressIndicator(progress = { .28f }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape), color = Ice, trackColor = Color(0x5538BDF8))
+                LinearProgressIndicator(progress = { if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape), color = Ice, trackColor = Color(0x5538BDF8))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("0:00", color = Muted, fontSize = 10.sp)
-                    Text("--:--", color = Muted, fontSize = 10.sp)
+                    Text(formatDuration(positionMs), color = Muted, fontSize = 10.sp)
+                    Text(formatDuration(durationMs), color = Muted, fontSize = 10.sp)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onShuffle) { Icon(Icons.Default.Shuffle, null, tint = if (shuffled) Ice else Muted) }
@@ -694,6 +702,12 @@ private fun SongUploadDialog(artistId: Long, vm: TrackBoxViewModel, onClose: () 
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Отмена") } }
     )
+}
+
+
+private fun formatDuration(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    return (totalSeconds / 60L).toString() + ":" + (totalSeconds % 60L).toString().padStart(2, "0")
 }
 
 private data class AlbumTrackForm(val audio: Uri? = null, val title: String = "", val lyrics: String = "")
