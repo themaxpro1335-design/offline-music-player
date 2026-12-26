@@ -226,7 +226,7 @@ class TrackBoxRepository(context: Context) {
             for (track in draft.tracks) {
                 val localFile = storage.copyAudio(track.audioUri).also(copiedFiles::add)
                 val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(localFile), audioMime(File(localFile)), token) }
-                remoteTracks.put(JSONObject().put("title", track.title).put("lyrics", track.lyrics).put("audioPath", remoteAudio))
+                remoteTracks.put(JSONObject().put("title", track.title).put("lyrics", track.lyrics).put("audioPath", remoteAudio).put("isReupload", track.isCoverOrReupload).put("originalAuthor", track.originalAuthorName))
             }
             withContext(Dispatchers.IO) { cloud.publishAlbum(draft.title.trim(), remoteCover, remoteTracks, token) }
 
