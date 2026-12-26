@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
 
     private View makeHeader() {
         LinearLayout h=new LinearLayout(this); h.setGravity(Gravity.CENTER_VERTICAL);
-        TextView icon=label("♫",34,YELLOW,true); icon.setGravity(Gravity.CENTER); h.addView(icon,new LinearLayout.LayoutParams(dp(48),-1));
+        TextView icon=label("🎧",30,Color.WHITE,true); icon.setGravity(Gravity.CENTER); icon.setBackground(gradient(new int[]{0xFF7C3AED,0xFF2563EB},dp(16))); h.addView(icon,new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout brand=new LinearLayout(this); brand.setOrientation(1); brand.setPadding(dp(7),0,0,0);
         brand.addView(label("ТрекБокс",24,Color.WHITE,true)); brand.addView(label("ТВОЯ МУЗЫКА • ОФЛАЙН",9,MUTED,true));
         h.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
@@ -133,14 +133,14 @@ public class MainActivity extends Activity {
         hero.addView(open); content.addView(hero,marginBottom(0,dp(16)));
         content.addView(section("Моя музыка"));
         LinearLayout row=new LinearLayout(this);
-        row.addView(tile("♫","Все песни",songs.size()+" треков",()->showScreen("Все песни")),new LinearLayout.LayoutParams(0,dp(82),1));
+        row.addView(tile("🎧","Все песни",songs.size()+" треков",()->showScreen("Все песни")),new LinearLayout.LayoutParams(0,dp(88),1));
         row.addView(space(dp(9)));
-        row.addView(tile("♥","Избранное",favorites.size()+" треков",()->showScreen("Избранное")),new LinearLayout.LayoutParams(0,dp(82),1));
+        row.addView(tile("💜","Избранное",favorites.size()+" треков",()->showScreen("Избранное")),new LinearLayout.LayoutParams(0,dp(88),1));
         content.addView(row,marginBottom(0,dp(9)));
         LinearLayout row2=new LinearLayout(this);
-        row2.addView(tile("▤","Плейлист",playlist.size()+" треков",()->showScreen("Плейлисты")),new LinearLayout.LayoutParams(0,dp(82),1));
+        row2.addView(tile("💿","Плейлист",playlist.size()+" треков",()->showScreen("Плейлисты")),new LinearLayout.LayoutParams(0,dp(88),1));
         row2.addView(space(dp(9)));
-        row2.addView(tile("⌕","Поиск","Найти песню",()->showScreen("Поиск")),new LinearLayout.LayoutParams(0,dp(82),1));
+        row2.addView(tile("🔍","Поиск","Найти песню",()->showScreen("Поиск")),new LinearLayout.LayoutParams(0,dp(88),1));
         content.addView(row2,marginBottom(0,dp(18)));
         content.addView(section("Недавно добавленные"));
         addSongRows(new ArrayList<>(songs.subList(0,Math.min(5,songs.size()))),false);
@@ -444,7 +444,7 @@ public class MainActivity extends Activity {
     private void previous(){if(player!=null&&player.getCurrentPosition()>3000)player.seekTo(0);else if(!songs.isEmpty())playSong((currentIndex<=0?songs.size()-1:currentIndex-1));}
 
     private LinearLayout panel(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setBackground(rounded(PANEL,dp(18)));return l;}
-    private View tile(String ic,String title,String sub,Runnable action){LinearLayout l=panel();l.setPadding(dp(11),dp(9),dp(7),dp(8));TextView a=label(ic,25,YELLOW,true);l.addView(a);l.addView(label(title,14,Color.WHITE,true));l.addView(label(sub,10,MUTED,false));l.setOnClickListener(v->action.run());return l;}
+    private View tile(String ic,String title,String sub,Runnable action){LinearLayout l=panel();l.setPadding(dp(11),dp(9),dp(7),dp(8));TextView a=label(ic,25,Color.WHITE,true);a.setGravity(Gravity.CENTER);int[] colors=title.equals("Все песни")?new int[]{0xFF7C3AED,0xFF2563EB}:title.equals("Избранное")?new int[]{0xFFEC4899,0xFF9333EA}:title.equals("Плейлист")?new int[]{0xFF06B6D4,0xFF2563EB}:new int[]{0xFFF59E0B,0xFFEA580C};a.setBackground(gradient(colors,dp(13)));l.addView(a,new LinearLayout.LayoutParams(dp(42),dp(38)));TextView name=label(title,14,Color.WHITE,true);name.setPadding(0,dp(4),0,0);l.addView(name);l.addView(label(sub,10,MUTED,false));l.setOnClickListener(v->action.run());return l;}
     private View section(String s){TextView t=label(s,21,Color.WHITE,true);t.setPadding(dp(2),dp(5),0,dp(9));return t;}
     private void emptyState(String ic,String title,String desc){LinearLayout e=panel();e.setGravity(Gravity.CENTER);e.setPadding(dp(16),dp(22),dp(16),dp(22));e.addView(label(ic,34,YELLOW,true));e.addView(label(title,16,Color.WHITE,true));e.addView(label(desc,12,MUTED,false));content.addView(e,marginBottom(0,dp(10)));}
     private TextView action(String s){TextView t=label(s,14,YELLOW,true);t.setPadding(0,dp(12),0,0);return t;}
