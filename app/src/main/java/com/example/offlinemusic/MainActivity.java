@@ -2,6 +2,7 @@ package com.example.offlinemusic;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ContentUris;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -19,8 +20,10 @@ import android.view.View;
 import android.view.Window;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
+import android.content.Intent;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -202,9 +205,62 @@ public class MainActivity extends Activity {
                 add.setOnClickListener(v->{if(playlist.contains(s.id)){playlist.remove(s.id);toast("Удалено из плейлиста");}else{playlist.add(s.id);toast("Добавлено в плейлист");}saveSets();add.setText(playlist.contains(s.id)?"✓":"＋");});
                 row.addView(add,new LinearLayout.LayoutParams(dp(34),dp(46)));
             }
+            TextView more=label("⋮",25,Color.WHITE,true); more.setGravity(Gravity.CENTER);
+            more.setOnClickListener(v->{showSongMenu(s,more);});
+            row.addView(more,new LinearLayout.LayoutParams(dp(30),dp(46)));
             row.setOnClickListener(v->playSong(songs.indexOf(s)));
             target.addView(row,marginBottom(0,dp(7)));
         }
+    }
+
+    private void showSongMenu(Song song, View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add("♫  Текст песни");
+        menu.getMenu().add(playlist.contains(song.id) ? "✓  Убрать из плейлиста" : "＋  Добавить в плейлист");
+        menu.getMenu().add(favorites.contains(song.id) ? "♥  Убрать из избранного" : "♡  Добавить в избранное");
+        menu.getMenu().add("↗  Поделиться песней");
+        menu.setOnMenuItemClickListener(item -> {
+            String action = item.getTitle().toString();
+            if (action.contains("Текст песни")) {
+                showLyrics(song);
+            } else if (action.contains("плейлиста")) {
+                if (playlist.contains(song.id)) { playlist.remove(song.id); toast("Убрано из плейлиста"); }
+                else { playlist.add(song.id); toast("Добавлено в плейлист"); }
+                saveSets(); showScreen(screen);
+            } else if (action.contains("избранного")) {
+                toggleFavorite(song); showScreen(screen);
+            } else if (action.contains("Поделиться")) {
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_TEXT, song.title + " — " + song.artist + "\nСлушаю в ТрекБоксе");
+                startActivity(Intent.createChooser(share, "Поделиться песней"));
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    private void showLyrics(Song song) {
+        String key = "lyrics_" + song.id;
+        EditText text = new EditText(this);
+        text.setText(getPreferences(0).getString(key, ""));
+        text.setHint("Вставь сюда текст песни…");
+        text.setTextColor(Color.WHITE);
+        text.setHintTextColor(MUTED);
+        text.setGravity(Gravity.TOP | Gravity.START);
+        text.setMinLines(7);
+        text.setPadding(dp(14), dp(12), dp(14), dp(12));
+        text.setBackground(rounded(PANEL, dp(12)));
+        new AlertDialog.Builder(this)
+            .setTitle("Текст песни")
+            .setMessage(song.title + " • " + song.artist)
+            .setView(text)
+            .setPositiveButton("Сохранить", (dialog, which) -> {
+                getPreferences(0).edit().putString(key, text.getText().toString()).apply();
+                toast("Текст песни сохранён");
+            })
+            .setNegativeButton("Закрыть", null)
+            .show();
     }
 
     private void toggleFavorite(Song s){if(favorites.contains(s.id))favorites.remove(s.id);else favorites.add(s.id);saveSets();}
