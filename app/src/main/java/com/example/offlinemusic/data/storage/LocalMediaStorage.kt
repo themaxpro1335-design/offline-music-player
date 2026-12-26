@@ -54,9 +54,32 @@ class LocalMediaStorage(context: Context) {
 
     private fun copy(uri: Uri, folder: File, prefix: String): String {
         if (!folder.exists() && !folder.mkdirs()) throw IOException("Не удалось создать папку для файла")
-        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(app.contentResolver.getType(uri))
-            ?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) }
-            ?: if (prefix == "audio") "audio" else "img"
+        val mime = app.contentResolver.getType(uri)?.lowercase().orEmpty()
+        val displayName = runCatching {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+        val sourceExtension = displayName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+        val ext = if (prefix == "audio") {
+            sourceExtension.takeIf { it in setOf("mp3", "m4a", "wav", "ogg", "flac", "aac", "mp4") }
+                ?: when (mime) {
+                    "audio/mpeg", "audio/mp3" -> "mp3"
+                    "audio/mp4", "audio/x-m4a" -> "m4a"
+                    "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
+                    "audio/ogg", "application/ogg" -> "ogg"
+                    "audio/flac", "audio/x-flac" -> "flac"
+                    "audio/aac", "audio/aacp" -> "aac"
+                    else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                        ?.takeIf { it in setOf("mp3", "m4a", "wav", "ogg", "flac", "aac", "mp4") }
+                        ?: "audio"
+                }
+        } else {
+            sourceExtension.takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif") }
+                ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                    ?.takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif") }
+                ?: "img"
+        }
         val target = File(folder, "${prefix}_${UUID.randomUUID()}.$ext")
         try {
             val input = app.contentResolver.openInputStream(uri) ?: throw IOException("Не удалось открыть выбранный файл")
