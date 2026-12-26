@@ -209,6 +209,7 @@ class TrackBoxRepository(context: Context) {
 
     suspend fun addAlbum(ownerArtistId: Long, draft: AlbumDraft): Result<Long> {
         val copiedFiles = mutableListOf<String>()
+        val localTrackFiles = mutableListOf<String>()
         return runCatching {
             require(draft.title.isNotBlank()) { "Укажи название альбома" }
             require(draft.tracks.isNotEmpty()) { "Добавь хотя бы один трек" }
@@ -224,8 +225,13 @@ class TrackBoxRepository(context: Context) {
             val remoteCover = if (coverPath != null) withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath), imageMime(File(coverPath)), token) } else null
             val remoteTracks = JSONArray()
             for (track in draft.tracks) {
-                val localFile = storage.copyAudio(track.audioUri).also(copiedFiles::add)
-                val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(localFile), audioMime(File(localFile)), token) }
+                val localFile = storage.copyAudio(track.audioUri).also {
+                    copiedFiles.add(it)
+                    localTrackFiles.add(it)
+                }
+                val remoteAudio = withContext(Dispatchers.IO) {
+                    cloud.upload("tracks", File(localFile), audioMime(File(localFile)), token)
+                }
                 remoteTracks.put(JSONObject().put("title", track.title).put("lyrics", track.lyrics).put("audioPath", remoteAudio).put("isReupload", track.isCoverOrReupload).put("originalAuthor", track.originalAuthorName))
             }
             withContext(Dispatchers.IO) { cloud.publishAlbum(draft.title.trim(), remoteCover, remoteTracks, token) }
@@ -239,9 +245,9 @@ class TrackBoxRepository(context: Context) {
                         coverPath = coverPath
                     )
                 )
-                draft.tracks.forEach { track ->
-                    val audioPath = storage.copyAudio(track.audioUri)
-                    copiedFiles.add(audioPath)
+                draft.tracks.forEachIndexed { index, track ->
+                    // Reuse the already copied/uploaded local file; do not duplicate large audio files.
+                    val audioPath = localTrackFiles[index]
                     songs.insert(
                         SongEntity(
                             ownerArtistId = ownerArtistId,
