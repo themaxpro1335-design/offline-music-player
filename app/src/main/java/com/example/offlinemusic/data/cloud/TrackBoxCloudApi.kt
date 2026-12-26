@@ -144,34 +144,50 @@ class TrackBoxCloudApi {
     }
 
     fun upload(bucket: String, file: File, contentType: String, session: String): String {
-        val signed = request("create_upload", JSONObject().put("bucket", bucket).put("filename", file.name).put("contentType", contentType), session)
+        require(bucket == "tracks" || bucket == "covers") { "Неизвестный бакет Storage: $bucket" }
+        require(file.isFile && file.length() > 0L) { "Файл для загрузки не найден или пуст" }
+
+        val signed = request(
+            "create_upload",
+            JSONObject().put("bucket", bucket).put("filename", file.name)
+                .put("contentType", contentType),
+            session
+        )
         val path = signed.optString("path").takeIf { it.isNotBlank() }
             ?: error("Storage не вернул путь загружаемого файла")
         check(!path.startsWith("/")) { "Storage вернул путь с начальным слешем для бакета '$bucket': $path" }
+        check(!path.startsWith("$bucket/")) {
+            "Storage вернул путь с повторным именем бакета '$bucket': $path"
+        }
+        check(path.split('/').size >= 2 && path.split('/').none { it.isBlank() || it == "." || it == ".." }) {
+            "Storage вернул некорректный путь для бакета '$bucket': $path"
+        }
+        val token = signed.optString("token").takeIf { it.isNotBlank() }
+            ?: error("Storage не вернул токен подписанной загрузки для бакета '$bucket'")
 
-        // Accept both the corrected absolute URL and the SDK's relative signedUrl shape.
-        val rawUploadUrl = signed.optString("uploadUrl").ifBlank { signed.optString("signedUrl") }
-        val signedUrl = when {
-            rawUploadUrl.startsWith("https://") || rawUploadUrl.startsWith("http://") -> rawUploadUrl
-            rawUploadUrl.startsWith("/storage/v1/") -> "$base$rawUploadUrl"
-            rawUploadUrl.startsWith("/") -> "$base/storage/v1$rawUploadUrl"
-            else -> error("Storage не вернул корректную подписанную ссылку для загрузки ($bucket)")
+        // Match Supabase uploadToSignedUrl exactly: /storage/v1/object/upload/sign/{bucket}/{path}?token=...
+        // Build the endpoint from trusted project URL + bucket + path + signed token, not from a server URL string.
+        val encodedPath = path.split('/').joinToString("/") {
+            URLEncoder.encode(it, "UTF-8").replace("+", "%20")
         }
-        check(signedUrl.startsWith("$base/storage/v1/")) {
-            "Storage вернул ссылку без корректного /storage/v1 для бакета '$bucket'"
-        }
-        val connection = (URL(signedUrl).openConnection() as HttpURLConnection).apply {
+        val encodedToken = URLEncoder.encode(token, "UTF-8")
+        val uploadUrl = "$base/storage/v1/object/upload/sign/$bucket/$encodedPath?token=$encodedToken"
+
+        val connection = (URL(uploadUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "PUT"
-            connectTimeout = 30000
-            readTimeout = 120000
+            connectTimeout = 60000
+            readTimeout = 600000
             doOutput = true
             setRequestProperty("Content-Type", contentType)
             setRequestProperty("apikey", key)
+            setRequestProperty("x-upsert", "false")
             setFixedLengthStreamingMode(file.length())
         }
         try {
-            file.inputStream().use { input ->
-                connection.outputStream.use { output -> input.copyTo(output) }
+            file.inputStream().buffered(64 * 1024).use { input ->
+                connection.outputStream.buffered(64 * 1024).use { output ->
+                    input.copyTo(output, 64 * 1024)
+                }
             }
             val code = connection.responseCode
             if (code !in 200..299) {
@@ -181,7 +197,11 @@ class TrackBoxCloudApi {
             }
         } catch (e: Exception) {
             val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-            throw IllegalStateException("Storage: не удалось загрузить файл в бакет '$bucket' (файл ${file.name}, ${file.length()} байт): $detail", e)
+            throw IllegalStateException(
+                "Storage: не удалось загрузить файл в бакет '$bucket' " +
+                    "(файл ${file.name}, ${file.length()} байт, endpoint /storage/v1/object/upload/sign/$bucket): $detail",
+                e
+            )
         } finally {
             connection.disconnect()
         }
