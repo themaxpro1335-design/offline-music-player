@@ -140,6 +140,12 @@ class PlaybackManager(context: Context) {
         publish(player)
     }
 
+    suspend fun seekTo(positionMs: Long) {
+        val player = controller()
+        player.seekTo(positionMs.coerceIn(0L, player.duration.coerceAtLeast(0L)))
+        publish(player)
+    }
+
     suspend fun skipNext() {
         val player = controller()
         player.seekToNextMediaItem()
