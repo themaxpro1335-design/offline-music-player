@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.offlinemusic.data.local.entity.SongEntity
 import com.example.offlinemusic.data.cloud.CloudSong
 import com.example.offlinemusic.data.cloud.CloudAlbum
+import com.example.offlinemusic.data.cloud.CloudPublication
 import com.example.offlinemusic.data.cloud.TrackBoxCloudApi
 import com.example.offlinemusic.data.local.entity.ArtistAccountEntity
 import java.io.File
@@ -51,6 +52,8 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     val cloudSongs: StateFlow<List<CloudSong>> = _cloudSongs.asStateFlow()
     private val _cloudAlbums = MutableStateFlow<List<CloudAlbum>>(emptyList())
     val cloudAlbums: StateFlow<List<CloudAlbum>> = _cloudAlbums.asStateFlow()
+    private val _myPublications = MutableStateFlow<List<CloudPublication>>(emptyList())
+    val myPublications: StateFlow<List<CloudPublication>> = _myPublications.asStateFlow()
 
     private val _russianBoyRelease = MutableStateFlow<CloudRelease?>(null)
     val russianBoyRelease: StateFlow<CloudRelease?> = _russianBoyRelease.asStateFlow()
@@ -182,6 +185,40 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             runCatching { ensureCloudSongDownloaded(song) }
                 .onSuccess { _message.value = "Песня скачана и сохранена в офлайн" }
                 .onFailure { _message.value = it.message ?: "Не удалось скачать песню" }
+        }
+    }
+
+    fun loadMyPublications() {
+        viewModelScope.launch {
+            val token = session.value.cloudToken
+            if (token.isNullOrBlank()) { _myPublications.value = emptyList(); return@launch }
+            runCatching { withContext(Dispatchers.IO) { cloud.myPublications(token) } }
+                .onSuccess { _myPublications.value = it }
+                .onFailure { _message.value = it.message ?: "Не удалось загрузить мои публикации" }
+        }
+    }
+
+    fun deleteCloudPublication(publication: CloudPublication) {
+        viewModelScope.launch {
+            val token = session.value.cloudToken ?: run { _message.value = "Войди в аккаунт исполнителя заново"; return@launch }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (publication.isAlbum) cloud.deleteAlbum(publication.id, token)
+                    else cloud.deleteSong(publication.id, token)
+                }
+            }.onSuccess {
+                _message.value = if (publication.isAlbum) "Альбом удалён из общего каталога" else "Песня удалена из общего каталога"
+                loadMyPublications()
+                refreshCloudCatalog()
+            }.onFailure { _message.value = it.message ?: "Не удалось удалить публикацию" }
+        }
+    }
+
+    fun deleteLocalSong(song: SongEntity) {
+        viewModelScope.launch {
+            repository.deleteLocalSong(song.songId)
+                .onSuccess { _message.value = "Песня и её локальные файлы удалены с устройства" }
+                .onFailure { _message.value = it.message ?: "Не удалось удалить песню с устройства" }
         }
     }
 
