@@ -707,7 +707,7 @@ private fun SongUploadDialog(artistId: Long, vm: TrackBoxViewModel, onClose: () 
 
 private fun formatDuration(milliseconds: Long): String {
     val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
-    return (totalSeconds / 60L).toString() + ":" + (totalSeconds % 60L).toString().padStart(2, "0")
+    return (totalSeconds / 60L).toString() + ":" + (totalSeconds % 60L).toString().padStart(2, '0')
 }
 
 private data class AlbumTrackForm(val audio: Uri? = null, val title: String = "", val lyrics: String = "")
