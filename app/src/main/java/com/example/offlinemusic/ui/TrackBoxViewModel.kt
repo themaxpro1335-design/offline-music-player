@@ -24,7 +24,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class CloudRelease(
+    val id: String,
+    val title: String,
+    val isAlbum: Boolean,
+    val song: CloudSong? = null,
+    val album: CloudAlbum? = null
+)
+
 class TrackBoxViewModel(application: Application) : AndroidViewModel(application) {
+    private val releasePreferences = application.getSharedPreferences("trackbox_release_state", Application.MODE_PRIVATE)
     private val repository = TrackBoxRepository(application)
     private val cloud = TrackBoxCloudApi()
     private val database = com.example.offlinemusic.data.local.TrackBoxDatabase.getInstance(application)
@@ -42,6 +51,11 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     val cloudSongs: StateFlow<List<CloudSong>> = _cloudSongs.asStateFlow()
     private val _cloudAlbums = MutableStateFlow<List<CloudAlbum>>(emptyList())
     val cloudAlbums: StateFlow<List<CloudAlbum>> = _cloudAlbums.asStateFlow()
+
+    private val _russianBoyRelease = MutableStateFlow<CloudRelease?>(null)
+    val russianBoyRelease: StateFlow<CloudRelease?> = _russianBoyRelease.asStateFlow()
+    private val _hasUnplayedRussianBoyRelease = MutableStateFlow(false)
+    val hasUnplayedRussianBoyRelease: StateFlow<Boolean> = _hasUnplayedRussianBoyRelease.asStateFlow()
 
     private val _performerName = MutableStateFlow<String?>(null)
     val performerName: StateFlow<String?> = _performerName.asStateFlow()
@@ -61,43 +75,109 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
                 .onSuccess { (remoteSongs, remoteAlbums) ->
                     _cloudSongs.value = remoteSongs
                     _cloudAlbums.value = remoteAlbums
+
+                    val newestSong = remoteSongs
+                        .filter { it.isRussianBoy() }
+                        .maxByOrNull { it.createdAtMillis }
+                        ?.let { CloudRelease("song:${it.id}", it.title, false, song = it) }
+                    val newestAlbum = remoteAlbums
+                        .filter { it.isRussianBoy() }
+                        .maxByOrNull { it.createdAtMillis }
+                        ?.let { CloudRelease("album:${it.id}", it.title, true, album = it) }
+                    val newest = listOfNotNull(newestSong, newestAlbum)
+                        .maxByOrNull { release ->
+                            release.song?.createdAtMillis ?: release.album?.createdAtMillis ?: 0L
+                        }
+                    val playedId = releasePreferences.getString("played_release_id", null)
+                    val dismissedId = releasePreferences.getString("dismissed_release_id", null)
+                    _hasUnplayedRussianBoyRelease.value = newest != null && newest.id != playedId
+                    _russianBoyRelease.value = newest?.takeIf {
+                        it.id != playedId && it.id != dismissedId
+                    }
                 }
                 .onFailure { _message.value = it.message ?: "Не удалось загрузить общий каталог" }
         }
     }
 
-    fun downloadCloudSong(song: CloudSong) {
+    private fun CloudSong.isRussianBoy(): Boolean =
+        artistName.equals("Russian Boy", ignoreCase = true) ||
+            artistNickname.equals("Russian Boy", ignoreCase = true)
+
+    private fun CloudAlbum.isRussianBoy(): Boolean =
+        artistName.equals("Russian Boy", ignoreCase = true) ||
+            artistNickname.equals("Russian Boy", ignoreCase = true)
+
+    fun dismissRussianBoyRelease() {
+        _russianBoyRelease.value?.let { release ->
+            releasePreferences.edit().putString("dismissed_release_id", release.id).apply()
+        }
+        _russianBoyRelease.value = null
+    }
+
+    fun playRussianBoyRelease(release: CloudRelease) {
         viewModelScope.launch {
             runCatching {
-                val library = database.artistAccountDao().findByNickname("trackbox_cloud_catalog") ?: run {
-                    val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-                    val id = database.artistAccountDao().insert(ArtistAccountEntity(
-                        performerName = "Общий каталог TrackBox", nickname = "trackbox_cloud_catalog",
-                        passwordHash = "offline-" + System.currentTimeMillis(), passwordSalt = salt.joinToString("") { "%02x".format(it) }
-                    ))
-                    database.artistAccountDao().findById(id) ?: error("Не удалось создать локальную библиотеку")
+                val queue = if (release.isAlbum) {
+                    val tracks = _cloudSongs.value
+                        .filter { it.albumId == release.album?.id }
+                        .sortedBy { it.createdAtMillis }
+                    check(tracks.isNotEmpty()) { "В этом альбоме пока нет доступных треков" }
+                    tracks.map { ensureCloudSongDownloaded(it) }
+                } else {
+                    listOf(ensureCloudSongDownloaded(release.song ?: error("Песня не найдена")))
                 }
-                if (database.songDao().findByTitleAndArtist(library.artistId, song.title, song.artistName) != null) {
-                    _message.value = "Эта песня уже сохранена офлайн"
-                    return@runCatching
-                }
-                val audioFile = File(getApplication<Application>().filesDir, "tracks/cloud_" + song.id + ".audio")
-                audioFile.parentFile?.mkdirs()
-                withContext(Dispatchers.IO) { cloud.download(cloud.publicUrl("tracks", song.audioPath), audioFile) }
-                val coverFile = song.coverPath?.let { path ->
-                    val file = File(getApplication<Application>().filesDir, "covers/cloud_" + song.id + ".img")
-                    file.parentFile?.mkdirs()
-                    withContext(Dispatchers.IO) { cloud.download(cloud.publicUrl("covers", path), file) }
-                    file
-                }
-                database.songDao().insert(SongEntity(
-                    ownerArtistId = library.artistId, title = song.title, artistName = song.artistName,
-                    audioPath = audioFile.absolutePath, lyrics = song.lyrics,
-                    isCoverOrReupload = song.isReupload, originalAuthorName = song.originalAuthor,
-                    coverPath = coverFile?.absolutePath
-                ))
-                _message.value = "Песня скачана и сохранена в офлайн"
-            }.onFailure { _message.value = it.message ?: "Не удалось скачать песню" }
+                playback.playQueue(queue)
+                releasePreferences.edit().putString("played_release_id", release.id).apply()
+                _hasUnplayedRussianBoyRelease.value = false
+                _russianBoyRelease.value = null
+            }.onFailure { _message.value = it.message ?: "Не удалось запустить новинку Russian Boy" }
+        }
+    }
+
+    private suspend fun cloudCatalogAccount(): ArtistAccountEntity {
+        return database.artistAccountDao().findByNickname("trackbox_cloud_catalog") ?: run {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val id = database.artistAccountDao().insert(ArtistAccountEntity(
+                performerName = "Общий каталог TrackBox",
+                nickname = "trackbox_cloud_catalog",
+                passwordHash = "offline-" + System.currentTimeMillis(),
+                passwordSalt = salt.joinToString("") { "%02x".format(it) }
+            ))
+            database.artistAccountDao().findById(id) ?: error("Не удалось создать локальную библиотеку")
+        }
+    }
+
+    private suspend fun ensureCloudSongDownloaded(song: CloudSong): SongEntity {
+        val library = cloudCatalogAccount()
+        database.songDao().findByTitleAndArtist(library.artistId, song.title, song.artistName)?.let { return it }
+
+        val audioFile = File(getApplication<Application>().filesDir, "tracks/cloud_" + song.id + ".audio")
+        audioFile.parentFile?.mkdirs()
+        withContext(Dispatchers.IO) { cloud.download(cloud.publicUrl("tracks", song.audioPath), audioFile) }
+        val coverFile = song.coverPath?.let { path ->
+            val file = File(getApplication<Application>().filesDir, "covers/cloud_" + song.id + ".img")
+            file.parentFile?.mkdirs()
+            withContext(Dispatchers.IO) { cloud.download(cloud.publicUrl("covers", path), file) }
+            file
+        }
+        val id = database.songDao().insert(SongEntity(
+            ownerArtistId = library.artistId,
+            title = song.title,
+            artistName = song.artistName,
+            audioPath = audioFile.absolutePath,
+            lyrics = song.lyrics,
+            isCoverOrReupload = song.isReupload,
+            originalAuthorName = song.originalAuthor,
+            coverPath = coverFile?.absolutePath
+        ))
+        return database.songDao().findById(id) ?: error("Не удалось сохранить песню")
+    }
+
+    fun downloadCloudSong(song: CloudSong) {
+        viewModelScope.launch {
+            runCatching { ensureCloudSongDownloaded(song) }
+                .onSuccess { _message.value = "Песня скачана и сохранена в офлайн" }
+                .onFailure { _message.value = it.message ?: "Не удалось скачать песню" }
         }
     }
 

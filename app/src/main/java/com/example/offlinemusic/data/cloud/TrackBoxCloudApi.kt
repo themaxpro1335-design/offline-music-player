@@ -17,9 +17,19 @@ data class CloudSong(
     val coverPath: String?,
     val lyrics: String?,
     val isReupload: Boolean,
-    val originalAuthor: String?
+    val originalAuthor: String?,
+    val artistNickname: String = "",
+    val albumId: String? = null,
+    val createdAtMillis: Long = 0L
 )
-data class CloudAlbum(val id: String, val title: String, val artistName: String, val coverPath: String?)
+data class CloudAlbum(
+    val id: String,
+    val title: String,
+    val artistName: String,
+    val coverPath: String?,
+    val artistNickname: String = "",
+    val createdAtMillis: Long = 0L
+)
 
 class TrackBoxCloudApi {
     private val base = BuildConfig.SUPABASE_URL.trimEnd('/')
@@ -75,23 +85,55 @@ class TrackBoxCloudApi {
             val rows = result.optJSONArray("songs") ?: JSONArray()
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                val artist = row.optJSONObject("artists")?.optString("performer_name").orEmpty().ifBlank { "Неизвестный исполнитель" }
-                add(CloudSong(row.getString("id"), row.getString("title"), artist, row.getString("audio_path"),
-                    row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" },
-                    row.optString("lyrics").takeIf { it.isNotBlank() && it != "null" },
-                    row.optBoolean("is_reupload"), row.optString("original_author").takeIf { it.isNotBlank() && it != "null" }))
+                val artistRow = row.optJSONObject("artists")
+                val artist = artistRow?.optString("performer_name").orEmpty().ifBlank { "Неизвестный исполнитель" }
+                val nickname = artistRow?.optString("nickname").orEmpty()
+                add(CloudSong(
+                    id = row.getString("id"),
+                    title = row.getString("title"),
+                    artistName = artist,
+                    audioPath = row.getString("audio_path"),
+                    coverPath = row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" },
+                    lyrics = row.optString("lyrics").takeIf { it.isNotBlank() && it != "null" },
+                    isReupload = row.optBoolean("is_reupload"),
+                    originalAuthor = row.optString("original_author").takeIf { it.isNotBlank() && it != "null" },
+                    artistNickname = nickname,
+                    albumId = row.optString("album_id").takeIf { it.isNotBlank() && it != "null" },
+                    createdAtMillis = parseCreatedAt(row.optString("created_at"))
+                ))
             }
         }
         val albums = buildList {
             val rows = result.optJSONArray("albums") ?: JSONArray()
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                val artist = row.optJSONObject("artists")?.optString("performer_name").orEmpty().ifBlank { "Неизвестный исполнитель" }
-                add(CloudAlbum(row.getString("id"), row.getString("title"), artist,
-                    row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" }))
+                val artistRow = row.optJSONObject("artists")
+                val artist = artistRow?.optString("performer_name").orEmpty().ifBlank { "Неизвестный исполнитель" }
+                add(CloudAlbum(
+                    id = row.getString("id"),
+                    title = row.getString("title"),
+                    artistName = artist,
+                    coverPath = row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" },
+                    artistNickname = artistRow?.optString("nickname").orEmpty(),
+                    createdAtMillis = parseCreatedAt(row.optString("created_at"))
+                ))
             }
         }
         return songs to albums
+    }
+
+    private fun parseCreatedAt(value: String): Long {
+        if (value.isBlank() || value == "null") return 0L
+        val normalized = value.replace(Regex("\\.(\\d{3})\\d+"), ".$1")
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX"
+        )
+        return patterns.firstNotNullOfOrNull { pattern ->
+            runCatching {
+                java.text.SimpleDateFormat(pattern, java.util.Locale.US).parse(normalized)?.time
+            }.getOrNull()
+        } ?: 0L
     }
 
     fun upload(bucket: String, file: File, contentType: String, session: String): String {
