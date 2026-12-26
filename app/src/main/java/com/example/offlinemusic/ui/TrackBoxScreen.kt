@@ -570,6 +570,8 @@ private fun ProfileScreen(
     var isRegister by remember { mutableStateOf(true) }
     var uploadSong by remember { mutableStateOf(false) }
     var uploadAlbum by remember { mutableStateOf(false) }
+    val performerName by vm.performerName.collectAsStateWithLifecycle()
+    LaunchedEffect(sessionId) { vm.loadPerformerName(sessionId) }
 
     Column(Modifier.fillMaxWidth().weight(1f)) {
         LazyColumn(contentPadding = PaddingValues(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -581,7 +583,7 @@ private fun ProfileScreen(
                             Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(38.dp))
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(if (sessionId != null) nickname else "Мой ТрекБокс", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(if (sessionId != null) performerName ?: nickname else "Мой ТрекБокс", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text(if (sessionId != null) "Аккаунт исполнителя" else "Личный офлайн-плеер", color = Muted, fontSize = 12.sp)
                     }
                 }
