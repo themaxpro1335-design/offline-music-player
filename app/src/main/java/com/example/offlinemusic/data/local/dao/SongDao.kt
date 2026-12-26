@@ -16,6 +16,8 @@ interface SongDao {
     @Query("SELECT * FROM songs ORDER BY RANDOM()") fun observeWave(): Flow<List<SongEntity>>
     @Query("SELECT * FROM songs WHERE songId IN (:songIds)") suspend fun findByIds(songIds: List<Long>): List<SongEntity>
     @Query("SELECT * FROM songs WHERE songId = :songId LIMIT 1") suspend fun findById(songId: Long): SongEntity?
+    @Query("SELECT * FROM songs WHERE ownerArtistId = :artistId AND title = :title AND artistName = :artist LIMIT 1")
+    suspend fun findByTitleAndArtist(artistId: Long, title: String, artist: String): SongEntity?
     @Query("UPDATE songs SET isFavorite = :favorite WHERE songId = :songId") suspend fun setFavorite(songId: Long, favorite: Boolean)
     @Query("DELETE FROM songs WHERE songId = :songId") suspend fun deleteById(songId: Long)
 }
