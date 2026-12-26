@@ -15,7 +15,7 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("ownerArtistId")]
+    indices = [Index(value = ["ownerArtistId"])]
 )
 data class AlbumEntity(
     @PrimaryKey(autoGenerate = true)
