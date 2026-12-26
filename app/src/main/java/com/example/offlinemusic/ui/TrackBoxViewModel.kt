@@ -36,6 +36,16 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     fun addAlbum(artistId: Long, draft: AlbumDraft) = runRepositoryAction { repository.addAlbum(artistId, draft) }
     fun createPlaylist(title: String) = runRepositoryAction { repository.createPlaylist(title) }
 
+    fun scanDeviceAudio() {
+        viewModelScope.launch {
+            repository.scanDeviceAudio()
+                .onSuccess { count ->
+                    _message.value = if (count == 0) "Новых песен не найдено" else "Добавлено песен: " + count
+                }
+                .onFailure { _message.value = it.message ?: "Не удалось просканировать музыку" }
+        }
+    }
+
     fun logout() {
         viewModelScope.launch { repository.logout(); _message.value = "Вы вышли из аккаунта" }
     }
