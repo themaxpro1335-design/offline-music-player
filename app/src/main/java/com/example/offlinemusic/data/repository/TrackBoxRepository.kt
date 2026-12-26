@@ -1,7 +1,9 @@
 package com.example.offlinemusic.data.repository
 
 import android.content.Context
+import android.content.ContentUris
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.room.withTransaction
 import com.example.offlinemusic.data.local.TrackBoxDatabase
 import com.example.offlinemusic.data.local.entity.AlbumEntity
@@ -42,6 +44,7 @@ data class AlbumDraft(
 )
 
 class TrackBoxRepository(context: Context) {
+    private val appContext = context.applicationContext
     private val database = TrackBoxDatabase.getInstance(context)
     private val accounts = database.artistAccountDao()
     private val songs = database.songDao()
@@ -92,6 +95,68 @@ class TrackBoxRepository(context: Context) {
     }
 
     suspend fun logout() = sessionStore.clearSession()
+
+    suspend fun scanDeviceAudio(): Result<Int> = runCatching {
+        val libraryNickname = "trackbox_device_library"
+        val localAccount = accounts.findByNickname(libraryNickname) ?: run {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val randomPassword = SecureRandom().nextLong().toString()
+            val id = accounts.insert(
+                ArtistAccountEntity(
+                    performerName = "Музыка с устройства",
+                    nickname = libraryNickname,
+                    passwordHash = passwordHash(randomPassword, salt),
+                    passwordSalt = salt.toHex()
+                )
+            )
+            accounts.findById(id) ?: error("Не удалось создать локальную библиотеку")
+        }
+        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST
+        )
+        var added = 0
+        val cursor = appContext.contentResolver.query(
+            collection,
+            projection,
+            MediaStore.Audio.Media.IS_MUSIC + " != 0",
+            null,
+            MediaStore.Audio.Media.DATE_ADDED + " DESC"
+        )
+        cursor?.use { rows ->
+            val idColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            while (rows.moveToNext()) {
+                val mediaId = rows.getLong(idColumn)
+                val title = rows.getString(titleColumn)?.takeIf { it.isNotBlank() } ?: "Без названия"
+                val artist = rows.getString(artistColumn)?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                    ?: "Неизвестный исполнитель"
+                if (songs.findByTitleAndArtist(localAccount.artistId, title, artist) == null) {
+                    val uri = ContentUris.withAppendedId(collection, mediaId)
+                    val path = storage.copyAudio(uri)
+                    try {
+                        songs.insert(
+                            SongEntity(
+                                ownerArtistId = localAccount.artistId,
+                                title = title,
+                                artistName = artist,
+                                audioPath = path
+                            )
+                        )
+                        added++
+                    } catch (error: Exception) {
+                        storage.delete(path)
+                        throw error
+                    }
+                }
+            }
+        }
+        added
+    }
+
 
     suspend fun addSong(ownerArtistId: Long, draft: SongDraft): Result<Long> {
         var audioPath: String? = null
