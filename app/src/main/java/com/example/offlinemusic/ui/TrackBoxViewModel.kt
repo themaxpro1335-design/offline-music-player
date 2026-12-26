@@ -113,6 +113,7 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun seekTo(positionMs: Long) { viewModelScope.launch { runCatching { playback.seekTo(positionMs) } } }
     fun nextTrack() { viewModelScope.launch { runCatching { playback.skipNext() } } }
     fun previousTrack() { viewModelScope.launch { runCatching { playback.skipPrevious() } } }
     fun dismissMessage() { _message.value = null }
