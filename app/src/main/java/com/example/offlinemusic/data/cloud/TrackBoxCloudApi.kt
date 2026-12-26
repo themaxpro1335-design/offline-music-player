@@ -193,13 +193,11 @@ class TrackBoxCloudApi {
         return items
     }
 
-    fun deleteSong(id: String, session: String) {
+    fun deleteSong(id: String, session: String): JSONObject =
         request("delete_song", JSONObject().put("id", id), session)
-    }
 
-    fun deleteAlbum(id: String, session: String) {
+    fun deleteAlbum(id: String, session: String): JSONObject =
         request("delete_album", JSONObject().put("id", id), session)
-    }
 
     fun publicUrl(bucket: String, path: String): String =
         "$base/storage/v1/object/public/$bucket/" + path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
