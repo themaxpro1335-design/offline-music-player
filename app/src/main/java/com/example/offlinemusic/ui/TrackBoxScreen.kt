@@ -970,7 +970,7 @@ private fun AlbumUploadDialog(artistId: Long, nickname: String, vm: TrackBoxView
     var cover by remember { mutableStateOf<Uri?>(null) }
     val tracks = remember { mutableStateListOf<AlbumTrackForm>() }
     var pickIndex by remember { mutableIntStateOf(-1) }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { cover = it }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { cover = it }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && pickIndex in tracks.indices) tracks[pickIndex] = tracks[pickIndex].copy(audio = uri)
     }
