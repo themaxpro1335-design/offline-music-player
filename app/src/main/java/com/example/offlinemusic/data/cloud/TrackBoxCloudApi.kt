@@ -9,6 +9,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 data class CloudArtist(val id: String, val performerName: String, val nickname: String, val session: String)
+data class CloudPublication(val id: String, val title: String, val isAlbum: Boolean, val coverPath: String? = null)
 data class CloudSong(
     val id: String,
     val title: String,
@@ -172,6 +173,32 @@ class TrackBoxCloudApi {
 
     fun publishAlbum(title: String, coverPath: String?, tracks: JSONArray, session: String) {
         request("publish_album", JSONObject().put("title", title).put("coverPath", coverPath).put("tracks", tracks), session)
+    }
+
+    fun myPublications(session: String): List<CloudPublication> {
+        val result = request("my_publications", session = session)
+        val items = mutableListOf<CloudPublication>()
+        val songs = result.optJSONArray("songs") ?: JSONArray()
+        for (i in 0 until songs.length()) {
+            val row = songs.getJSONObject(i)
+            items += CloudPublication(row.getString("id"), row.getString("title"), false,
+                row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" })
+        }
+        val albums = result.optJSONArray("albums") ?: JSONArray()
+        for (i in 0 until albums.length()) {
+            val row = albums.getJSONObject(i)
+            items += CloudPublication(row.getString("id"), row.getString("title"), true,
+                row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" })
+        }
+        return items
+    }
+
+    fun deleteSong(id: String, session: String) {
+        request("delete_song", JSONObject().put("id", id), session)
+    }
+
+    fun deleteAlbum(id: String, session: String) {
+        request("delete_album", JSONObject().put("id", id), session)
     }
 
     fun publicUrl(bucket: String, path: String): String =
