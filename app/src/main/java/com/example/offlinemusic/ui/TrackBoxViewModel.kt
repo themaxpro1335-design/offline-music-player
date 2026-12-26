@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 class TrackBoxViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = TrackBoxRepository(application)
     private val playback = PlaybackManager(application)
+    val playbackState = playback.state
 
     val session = repository.session.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionData())
     val songs = repository.allSongs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
