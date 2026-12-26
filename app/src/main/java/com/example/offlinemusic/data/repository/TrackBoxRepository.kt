@@ -1,0 +1,209 @@
+package com.example.offlinemusic.data.repository
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import com.example.offlinemusic.data.local.TrackBoxDatabase
+import com.example.offlinemusic.data.local.entity.AlbumEntity
+import com.example.offlinemusic.data.local.entity.ArtistAccountEntity
+import com.example.offlinemusic.data.local.entity.PlaylistEntity
+import com.example.offlinemusic.data.local.entity.PlaylistSongCrossRef
+import com.example.offlinemusic.data.local.entity.SongEntity
+import com.example.offlinemusic.data.session.SessionStore
+import com.example.offlinemusic.data.storage.LocalMediaStorage
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import kotlinx.coroutines.flow.Flow
+
+data class SongDraft(
+    val title: String,
+    val audioUri: Uri,
+    val lyrics: String? = null,
+    val isCoverOrReupload: Boolean = false,
+    val originalAuthorName: String? = null,
+    val coverUri: Uri? = null
+)
+
+data class AlbumTrackDraft(
+    val title: String,
+    val audioUri: Uri,
+    val lyrics: String? = null,
+    val isCoverOrReupload: Boolean = false,
+    val originalAuthorName: String? = null
+)
+
+data class AlbumDraft(
+    val title: String,
+    val artistName: String,
+    val coverUri: Uri?,
+    val tracks: List<AlbumTrackDraft>
+)
+
+class TrackBoxRepository(context: Context) {
+    private val database = TrackBoxDatabase.getInstance(context)
+    private val accounts = database.artistAccountDao()
+    private val songs = database.songDao()
+    private val albums = database.albumDao()
+    private val playlists = database.playlistDao()
+    private val playlistSongs = database.playlistSongDao()
+    private val sessionStore = SessionStore(context.applicationContext)
+    private val storage = LocalMediaStorage(context)
+
+    val session = sessionStore.session
+    val allSongs: Flow<List<SongEntity>> = songs.observeAll()
+    val favorites: Flow<List<SongEntity>> = songs.observeFavorites()
+    val wave: Flow<List<SongEntity>> = songs.observeWave()
+    val allAlbums: Flow<List<AlbumEntity>> = albums.observeAll()
+    val allPlaylists: Flow<List<PlaylistEntity>> = playlists.observeAll()
+
+    suspend fun register(performerName: String, nickname: String, password: String): Result<Long> =
+        runCatching {
+            val name = performerName.trim()
+            val login = nickname.trim()
+            require(name.isNotEmpty()) { "Укажи имя исполнителя или название группы" }
+            require(login.length >= 3) { "Псевдоним должен содержать минимум 3 символа" }
+            require(password.length >= 6) { "Пароль должен содержать минимум 6 символов" }
+            check(accounts.findByNickname(login) == null) { "Такой псевдоним уже занят" }
+
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val accountId = accounts.insert(
+                ArtistAccountEntity(
+                    performerName = name,
+                    nickname = login,
+                    passwordHash = passwordHash(password, salt),
+                    passwordSalt = salt.toHex()
+                )
+            )
+            sessionStore.saveSession(accountId, login)
+            accountId
+        }
+
+    suspend fun login(nickname: String, password: String): Result<Long> = runCatching {
+        val account = accounts.findByNickname(nickname.trim())
+            ?: error("Неверный псевдоним или пароль")
+        val actual = passwordHash(password, account.passwordSalt.hexToBytes()).hexToBytes()
+        check(MessageDigest.isEqual(actual, account.passwordHash.hexToBytes())) {
+            "Неверный псевдоним или пароль"
+        }
+        sessionStore.saveSession(account.artistId, account.nickname)
+        account.artistId
+    }
+
+    suspend fun logout() = sessionStore.clearSession()
+
+    suspend fun addSong(ownerArtistId: Long, draft: SongDraft): Result<Long> {
+        var audioPath: String? = null
+        var coverPath: String? = null
+        return runCatching {
+            require(draft.title.isNotBlank()) { "Укажи название песни" }
+            require(!draft.isCoverOrReupload || !draft.originalAuthorName.isNullOrBlank()) {
+                "Для перезалива укажи имя оригинального автора"
+            }
+            val account = accounts.findById(ownerArtistId) ?: error("Аккаунт не найден")
+            audioPath = storage.copyAudio(draft.audioUri)
+            coverPath = draft.coverUri?.let(storage::copyCover)
+            songs.insert(
+                SongEntity(
+                    ownerArtistId = ownerArtistId,
+                    title = draft.title.trim(),
+                    artistName = account.performerName,
+                    audioPath = audioPath!!,
+                    isCoverOrReupload = draft.isCoverOrReupload,
+                    originalAuthorName = draft.originalAuthorName?.trim()?.takeIf(String::isNotEmpty),
+                    lyrics = draft.lyrics?.trim()?.takeIf(String::isNotEmpty),
+                    coverPath = coverPath
+                )
+            )
+        }.onFailure {
+            storage.delete(audioPath)
+            storage.delete(coverPath)
+        }
+    }
+
+    suspend fun addAlbum(ownerArtistId: Long, draft: AlbumDraft): Result<Long> {
+        val copiedFiles = mutableListOf<String>()
+        return runCatching {
+            require(draft.title.isNotBlank()) { "Укажи название альбома" }
+            require(draft.tracks.isNotEmpty()) { "Добавь хотя бы один трек" }
+            require(draft.tracks.all { it.title.isNotBlank() }) { "У каждого трека должно быть название" }
+            require(draft.tracks.all { !it.isCoverOrReupload || !it.originalAuthorName.isNullOrBlank() }) {
+                "У каждого перезалива должен быть указан оригинальный автор"
+            }
+            val account = accounts.findById(ownerArtistId) ?: error("Аккаунт не найден")
+            val artist = draft.artistName.trim().ifEmpty { account.performerName }
+            val coverPath = draft.coverUri?.let { storage.copyCover(it).also(copiedFiles::add) }
+
+            database.withTransaction {
+                val albumId = albums.insert(
+                    AlbumEntity(
+                        ownerArtistId = ownerArtistId,
+                        title = draft.title.trim(),
+                        artistName = artist,
+                        coverPath = coverPath
+                    )
+                )
+                draft.tracks.forEach { track ->
+                    val audioPath = storage.copyAudio(track.audioUri)
+                    copiedFiles.add(audioPath)
+                    songs.insert(
+                        SongEntity(
+                            ownerArtistId = ownerArtistId,
+                            title = track.title.trim(),
+                            artistName = artist,
+                            audioPath = audioPath,
+                            isCoverOrReupload = track.isCoverOrReupload,
+                            originalAuthorName = track.originalAuthorName?.trim()?.takeIf(String::isNotEmpty),
+                            lyrics = track.lyrics?.trim()?.takeIf(String::isNotEmpty),
+                            coverPath = coverPath,
+                            albumId = albumId
+                        )
+                    )
+                }
+                albumId
+            }
+        }.onFailure {
+            copiedFiles.forEach(storage::delete)
+        }
+    }
+
+    suspend fun setFavorite(songId: Long, favorite: Boolean) = songs.setFavorite(songId, favorite)
+
+    suspend fun createPlaylist(title: String): Result<Long> = runCatching {
+        require(title.isNotBlank()) { "Укажи название плейлиста" }
+        playlists.insert(PlaylistEntity(title = title.trim()))
+    }
+
+    suspend fun addToPlaylist(playlistId: Long, songId: Long) {
+        playlistSongs.addSong(
+            PlaylistSongCrossRef(
+                playlistId = playlistId,
+                songId = songId,
+                position = playlistSongs.nextPosition(playlistId)
+            )
+        )
+    }
+
+    suspend fun removeFromPlaylist(playlistId: Long, songId: Long) =
+        playlistSongs.removeSong(playlistId, songId)
+
+    fun observePlaylistSongIds(playlistId: Long) = playlistSongs.observeSongIds(playlistId)
+
+    suspend fun songsForIds(ids: List<Long>): List<SongEntity> =
+        if (ids.isEmpty()) emptyList() else songs.findByIds(ids)
+
+    private fun passwordHash(password: String, salt: ByteArray): String {
+        val spec = PBEKeySpec(password.toCharArray(), salt, 120_000, 256)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded.toHex()
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private fun String.hexToBytes(): ByteArray =
+        chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+}
