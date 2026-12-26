@@ -263,6 +263,17 @@ class TrackBoxRepository(context: Context) {
         }
     }
 
+    suspend fun deleteLocalSong(songId: Long): Result<Unit> = runCatching {
+        val song = songs.findById(songId) ?: return@runCatching
+        database.withTransaction { songs.deleteById(songId) }
+        if (songs.countOtherAudioReferences(song.audioPath, songId) == 0) storage.delete(song.audioPath)
+        val cover = song.coverPath
+        if (!cover.isNullOrBlank() &&
+            songs.countOtherCoverReferences(cover, songId) == 0 &&
+            albums.countOtherCoverReferences(cover, Long.MIN_VALUE) == 0
+        ) storage.delete(cover)
+    }
+
     suspend fun setFavorite(songId: Long, favorite: Boolean) = songs.setFavorite(songId, favorite)
 
     suspend fun createPlaylist(title: String): Result<Long> = runCatching {
