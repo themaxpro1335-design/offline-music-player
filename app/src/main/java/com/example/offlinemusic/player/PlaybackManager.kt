@@ -67,5 +67,9 @@ class PlaybackManager(context: Context) {
     suspend fun skipPrevious() = controller().seekToPreviousMediaItem()
     suspend fun setShuffle(enabled: Boolean) { controller().shuffleModeEnabled = enabled }
 
+    suspend fun setRepeat(enabled: Boolean) {
+        controller().repeatMode = if (enabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
     fun release() = MediaController.releaseFuture(controllerFuture)
 }
