@@ -88,9 +88,13 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     var query by remember { mutableStateOf("") }
     var showThemeDialog by remember { mutableStateOf(false) }
     LaunchedEffect(tab) { if (tab == "Общий каталог") vm.refreshCloudCatalog() }
-    LaunchedEffect(playbackState.mediaId, songs) {
+    LaunchedEffect(playbackState.mediaId, songs, cloudSongs) {
         val activeId = playbackState.mediaId?.toLongOrNull()
-        if (activeId != null) songs.firstOrNull { it.songId == activeId }?.let { selectedSong = it }
+        if (activeId != null) {
+            val activeSong = songs.firstOrNull { it.songId == activeId }
+                ?: vm.cloudSongForPlayerId(activeId)
+            activeSong?.let { selectedSong = it }
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Night)) {
@@ -135,7 +139,12 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onFavorite = vm::toggleFavorite,
                         onMenu = { overflowSong = it },
                         newRelease = russianBoyRelease,
-                        onPlayNewRelease = vm::playRussianBoyRelease,
+                        onPlayNewRelease = { release ->
+                            val firstTrack = if (release.isAlbum) cloudSongs.firstOrNull { it.albumId == release.album?.id }
+                                else release.song
+                            firstTrack?.let { selectedSong = vm.asCloudPlayerSong(it) }
+                            vm.playRussianBoyRelease(release)
+                        },
                         onDismissNewRelease = vm::dismissRussianBoyRelease
                     )
                     "Все песни" -> SongLibrary(
