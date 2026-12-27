@@ -1,5 +1,6 @@
 package com.example.offlinemusic.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -26,5 +27,5 @@ data class SongEntity(
     val albumId: Long? = null,
     val isFavorite: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-    val genre: String = "Другое"
+    @ColumnInfo(defaultValue = "'Другое'") val genre: String = "Другое"
 )
