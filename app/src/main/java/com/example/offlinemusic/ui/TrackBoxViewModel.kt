@@ -60,10 +60,16 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
 
     private val cloudPlayerIds = mutableMapOf<Long, String>()
     private val externalPlayerTracks = mutableMapOf<Long, ExternalTrack>()
+    private val radioPlayerTracks = mutableMapOf<Long, ExternalTrack>()
+    private val wavePreferences = application.getSharedPreferences("trackbox_wave", Application.MODE_PRIVATE)
     private var waveActive = false
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
     private val _waveOfflineStatus = MutableStateFlow(false)
     val waveOfflineStatus: StateFlow<Boolean> = _waveOfflineStatus.asStateFlow()
+    private val _waveMode = MutableStateFlow(wavePreferences.getString("mode", "Музыка") ?: "Музыка")
+    val waveMode: StateFlow<String> = _waveMode.asStateFlow()
+    private val _networkUnavailable = MutableStateFlow(false)
+    val networkUnavailable: StateFlow<Boolean> = _networkUnavailable.asStateFlow()
     private val _externalSearchResults = MutableStateFlow<List<ExternalTrack>>(emptyList())
     val externalSearchResults: StateFlow<List<ExternalTrack>> = _externalSearchResults.asStateFlow()
     private val _cloudSongs = MutableStateFlow<List<CloudSong>>(emptyList())
@@ -82,10 +88,16 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onLost(network: Network) {
-            if (waveActive) viewModelScope.launch { playWaveInternal(_waveGenre.value, true) }
+            val currentId = playback.state.value.mediaId.orEmpty()
+            val onlinePlayback = currentId.startsWith("cloud:") ||
+                currentId.startsWith("external:") || currentId.startsWith("radio:")
+            if (onlinePlayback) {
+                _networkUnavailable.value = true
+                viewModelScope.launch { runCatching { playback.pause() } }
+            }
         }
         override fun onAvailable(network: Network) {
-            if (waveActive && !_waveOfflineOnly.value) viewModelScope.launch { playWaveInternal(_waveGenre.value, false) }
+            _networkUnavailable.value = false
         }
     }
     init { runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) } }
@@ -499,14 +511,28 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun playMyWave() = playWave(_waveGenre.value, _waveOfflineOnly.value, true)
+    fun playMyWave() = playWave(_waveGenre.value, _waveOfflineOnly.value, true, _waveMode.value)
 
+    fun setWaveMode(mode: String) {
+        if (mode !in listOf("Музыка", "Радио", "Всё вместе")) return
+        _waveMode.value = mode
+        wavePreferences.edit().putString("mode", mode).apply()
+    }
 
-    fun playWave(genre: String?, offlineOnly: Boolean, reshuffle: Boolean = true) {
+    fun playWave(genre: String?, offlineOnly: Boolean, reshuffle: Boolean = true, mode: String = _waveMode.value) {
         _waveGenre.value = genre
         _waveOfflineOnly.value = offlineOnly
+        setWaveMode(mode)
         waveActive = true
-        viewModelScope.launch { playWaveInternal(genre, offlineOnly) }
+        _networkUnavailable.value = false
+        viewModelScope.launch { playWaveInternal(genre, offlineOnly, mode) }
+    }
+
+    fun activateOfflineWave() {
+        _networkUnavailable.value = false
+        _waveOfflineOnly.value = true
+        setWaveMode("Музыка")
+        viewModelScope.launch { playWaveInternal(_waveGenre.value, true, "Музыка") }
     }
 
     private fun hasInternet(): Boolean {
@@ -516,32 +542,93 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    private suspend fun playWaveInternal(genre: String?, offlineOnly: Boolean) {
+    private suspend fun playWaveInternal(genre: String?, offlineOnly: Boolean, mode: String = _waveMode.value) {
         runCatching {
             val online = !offlineOnly && hasInternet()
             _waveOfflineStatus.value = !online
             val local = songs.value.filter { genre == null || it.genre.equals(genre, true) }
             if (!online) {
-                check(local.isNotEmpty()) { "Офлайн-библиотека пуста. Скачай музыку заранее." }
+                check(local.isNotEmpty()) { "В офлайн-библиотеке нет скачанных песен выбранного жанра" }
                 playback.playQueue(local.shuffled(), shuffle = true)
                 return
             }
+
             if (_cloudSongs.value.isEmpty()) {
                 runCatching { withContext(Dispatchers.IO) { cloud.catalog() } }
                     .onSuccess { catalog -> _cloudSongs.value = catalog.first; _cloudAlbums.value = catalog.second }
             }
             val remote = _cloudSongs.value
                 .filter { genre == null || it.genre.equals(genre, true) }
-                .filterNot { cloudSong -> local.any { it.title.equals(cloudSong.title, true) && it.artistName.equals(cloudSong.artistName, true) } }
+                .filterNot { cloudSong ->
+                    local.any { it.title.equals(cloudSong.title, true) && it.artistName.equals(cloudSong.artistName, true) }
+                }
                 .map(::asCloudPlayerSong)
-            val external = withContext(Dispatchers.IO) { cloud.externalSearch("", genre ?: "Поп") }
-            val externalItems = (external.first + external.second).map(::asExternalPlayerSong)
-            val queue = (local + remote + externalItems).distinctBy { it.songId }
-            check(queue.isNotEmpty()) { if (genre == null) "Пока нет доступных песен" else "В жанре «$genre» пока нет песен" }
-            playback.playQueue(queue.shuffled(), shuffle = true)
+            val external = runCatching {
+                withContext(Dispatchers.IO) { cloud.externalSearch("", genre) }
+            }.getOrElse { emptyList<ExternalTrack>() to emptyList() }
+            val musicQueue = (local + remote + external.first.filterNot { it.live }.map(::asExternalPlayerSong))
+                .distinctBy { it.songId }.shuffled()
+
+            if (mode == "Радио" || mode == "Всё вместе") {
+                val genreLabel = genre ?: "Все жанры"
+                val stations = external.second.filter { it.live && it.streamUrl.startsWith("https://") }
+                    .map { asRadioPlayerSong(it, genreLabel) }
+                if (mode == "Радио") {
+                    check(stations.isNotEmpty()) { "Для этого жанра пока нет доступных радиостанций" }
+                    playback.playQueue(stations, shuffle = false)
+                    return
+                }
+                check(musicQueue.isNotEmpty() || stations.isNotEmpty()) {
+                    "Для выбранного жанра пока нет доступных песен и радиостанций"
+                }
+                val mixedQueue = mutableListOf<SongEntity>()
+                var songIndex = 0
+                var stationIndex = 0
+                while (songIndex < musicQueue.size) {
+                    val remaining = musicQueue.size - songIndex
+                    val batchSize = if (remaining > 3) kotlin.random.Random.nextInt(3, 5) else remaining
+                    repeat(batchSize) {
+                        if (songIndex < musicQueue.size) mixedQueue += musicQueue[songIndex++]
+                    }
+                    if (stations.isNotEmpty()) mixedQueue += stations[stationIndex++ % stations.size]
+                }
+                if (mixedQueue.isEmpty()) mixedQueue += stations
+                playback.playQueue(mixedQueue, shuffle = false)
+                return
+            }
+
+            check(musicQueue.isNotEmpty()) {
+                if (genre == null) "Пока нет доступных песен" else "В жанре «$genre» пока нет песен"
+            }
+            playback.playQueue(musicQueue, shuffle = false)
         }.onFailure { _message.value = it.message ?: "Не удалось запустить Мою волну" }
     }
 
+    private fun asRadioPlayerSong(station: ExternalTrack, genre: String): SongEntity {
+        val id = -station.id.hashCode().toLong().absoluteValue.coerceAtLeast(1L)
+        radioPlayerTracks[id] = station
+        return SongEntity(
+            songId = id,
+            ownerArtistId = -3L,
+            title = station.title,
+            artistName = "Прямой эфир • $genre",
+            audioPath = station.streamUrl,
+            coverPath = station.coverUrl,
+            genre = genre
+        )
+    }
+
+    fun playerSongForMediaId(mediaId: String?): SongEntity? {
+        val id = mediaId?.removePrefix("radio:")?.removePrefix("external:")?.removePrefix("cloud:")?.toLongOrNull()
+            ?: return null
+        songs.value.firstOrNull { it.songId == id }?.let { return it }
+        cloudPlayerIds[id]?.let { cloudId ->
+            _cloudSongs.value.firstOrNull { it.id == cloudId }?.let { return asCloudPlayerSong(it) }
+        }
+        externalPlayerTracks[id]?.let { return asExternalPlayerSong(it) }
+        radioPlayerTracks[id]?.let { return asRadioPlayerSong(it, _waveGenre.value ?: "Все жанры") }
+        return null
+    }
 
     fun searchExternal(query: String) {
         if (query.trim().length < 2) { _externalSearchResults.value = emptyList(); return }

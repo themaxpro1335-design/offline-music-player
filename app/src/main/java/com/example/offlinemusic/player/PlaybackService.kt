@@ -6,6 +6,9 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.Player
 
 /**
  * Background playback service.
@@ -14,6 +17,8 @@ import androidx.media3.session.MediaSessionService
 class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var bufferingTimeout: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -29,13 +34,41 @@ class PlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
-        player.addListener(object : androidx.media3.common.Player.Listener {
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                bufferingTimeout?.let(handler::removeCallbacks)
+                bufferingTimeout = null
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                bufferingTimeout?.let(handler::removeCallbacks)
+                bufferingTimeout = null
+                val mediaId = player.currentMediaItem?.mediaId.orEmpty()
+                if (playbackState == Player.STATE_BUFFERING &&
+                    (mediaId.startsWith("radio:") || mediaId.startsWith("external:") || mediaId.startsWith("cloud:"))
+                ) {
+                    val timeout = Runnable {
+                        if (player.playbackState == Player.STATE_BUFFERING &&
+                            player.currentMediaItem?.mediaId == mediaId
+                        ) {
+                            if (player.hasNextMediaItem()) {
+                                player.seekToNextMediaItem()
+                                player.prepare()
+                                player.play()
+                            } else player.pause()
+                        }
+                    }
+                    bufferingTimeout = timeout
+                    handler.postDelayed(timeout, 5_000L)
+                }
+            }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                bufferingTimeout?.let(handler::removeCallbacks)
+                bufferingTimeout = null
                 if (player.hasNextMediaItem()) {
                     player.seekToNextMediaItem()
                     player.prepare()
                     player.play()
-                }
+                } else player.pause()
             }
         })
         mediaSession = MediaSession.Builder(this, player).build()
@@ -46,6 +79,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        bufferingTimeout?.let(handler::removeCallbacks)
+        bufferingTimeout = null
         mediaSession?.run {
             player.release()
             release()

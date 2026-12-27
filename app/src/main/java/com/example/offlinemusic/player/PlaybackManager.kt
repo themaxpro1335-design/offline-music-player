@@ -34,7 +34,10 @@ data class PlaybackSnapshot(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffle: Boolean = false,
-    val repeat: Boolean = false
+    val repeat: Boolean = false,
+    val metadataTitle: String? = null,
+    val metadataArtist: String? = null,
+    val liveRadio: Boolean = false
 )
 
 /** Client bridge to the background MediaSessionService. */
@@ -53,6 +56,10 @@ class PlaybackManager(context: Context) {
     val state: StateFlow<PlaybackSnapshot> = _state.asStateFlow()
 
     private val listener = object : Player.Listener {
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+            val player = runCatching { controllerFuture.get() }.getOrNull() ?: return
+            publish(player)
+        }
         override fun onEvents(player: Player, events: Player.Events) {
             publish(player)
         }
@@ -76,7 +83,10 @@ class PlaybackManager(context: Context) {
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = duration,
             shuffle = player.shuffleModeEnabled,
-            repeat = player.repeatMode != Player.REPEAT_MODE_OFF
+            repeat = player.repeatMode != Player.REPEAT_MODE_OFF,
+            metadataTitle = player.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() },
+            metadataArtist = player.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() },
+            liveRadio = player.currentMediaItem?.mediaId?.startsWith("radio:") == true
         )
         if (player.isPlaying) startTicker() else ticker?.cancel()
     }
@@ -93,7 +103,10 @@ class PlaybackManager(context: Context) {
                     positionMs = player.currentPosition.coerceAtLeast(0L),
                     durationMs = duration,
                     shuffle = player.shuffleModeEnabled,
-                    repeat = player.repeatMode != Player.REPEAT_MODE_OFF
+                    repeat = player.repeatMode != Player.REPEAT_MODE_OFF,
+                    metadataTitle = player.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() },
+                    metadataArtist = player.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() },
+                    liveRadio = player.currentMediaItem?.mediaId?.startsWith("radio:") == true
                 )
                 if (!player.isPlaying) break
                 delay(500L)
@@ -118,7 +131,12 @@ class PlaybackManager(context: Context) {
         val controller = controller()
         val mediaItems = queue.map { song ->
             MediaItem.Builder()
-                .setMediaId(song.songId.toString())
+                .setMediaId((when (song.ownerArtistId) {
+                    -3L -> "radio:"
+                    -2L -> "external:"
+                    -1L -> "cloud:"
+                    else -> ""
+                }) + song.songId.toString())
                 .setUri(
                     if (song.audioPath.startsWith("https://") || song.audioPath.startsWith("http://"))
                         Uri.parse(song.audioPath)
@@ -148,6 +166,12 @@ class PlaybackManager(context: Context) {
     suspend fun togglePlayPause() {
         val player = controller()
         if (player.isPlaying) player.pause() else player.play()
+        publish(player)
+    }
+
+    suspend fun pause() {
+        val player = controller()
+        player.pause()
         publish(player)
     }
 
