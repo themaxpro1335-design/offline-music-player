@@ -170,7 +170,7 @@ class TrackBoxRepository(context: Context) {
     }
 
 
-    suspend fun addSong(ownerArtistId: Long, draft: SongDraft): Result<Long> {
+    suspend fun addSong(ownerArtistId: Long, draft: SongDraft, onProgress: (String) -> Unit = {}): Result<Long> {
         var audioPath: String? = null
         var coverPath: String? = null
         return runCatching {
@@ -179,12 +179,18 @@ class TrackBoxRepository(context: Context) {
                 "Для перезалива укажи имя оригинального автора"
             }
             val account = accounts.findById(ownerArtistId) ?: error("Аккаунт не найден")
+            onProgress("Подготовка файлов...")
             audioPath = storage.copyAudio(draft.audioUri)
             coverPath = draft.coverUri?.let(storage::copyCover)
             val cloudSession = sessionStore.session.first()
             val token = cloudSession.cloudToken ?: error("Войди в облачный аккаунт заново")
+            val remoteCover = if (coverPath != null) {
+                onProgress("Загрузка обложки...")
+                withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath!!), imageMime(File(coverPath!!)), token) }
+            } else null
+            onProgress("Загрузка аудио (1 из 1)...")
             val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(audioPath!!), audioMime(File(audioPath!!)), token) }
-            val remoteCover = if (coverPath != null) withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath!!), imageMime(File(coverPath!!)), token) } else null
+            onProgress("Публикация в каталог...")
             withContext(Dispatchers.IO) {
                 cloud.publishSong(draft.title.trim(), draft.lyrics, draft.isCoverOrReupload, draft.originalAuthorName,
                     remoteAudio, remoteCover, token)
@@ -207,7 +213,7 @@ class TrackBoxRepository(context: Context) {
         }
     }
 
-    suspend fun addAlbum(ownerArtistId: Long, draft: AlbumDraft): Result<Long> {
+    suspend fun addAlbum(ownerArtistId: Long, draft: AlbumDraft, onProgress: (String) -> Unit = {}): Result<Long> {
         val copiedFiles = mutableListOf<String>()
         val localTrackFiles = mutableListOf<String>()
         return runCatching {
@@ -217,14 +223,19 @@ class TrackBoxRepository(context: Context) {
             require(draft.tracks.all { !it.isCoverOrReupload || !it.originalAuthorName.isNullOrBlank() }) {
                 "У каждого перезалива должен быть указан оригинальный автор"
             }
+            onProgress("Подготовка альбома...")
             val account = accounts.findById(ownerArtistId) ?: error("Аккаунт не найден")
             val artist = draft.artistName.trim().ifEmpty { account.performerName }
             val coverPath = draft.coverUri?.let { storage.copyCover(it).also(copiedFiles::add) }
             val cloudSession = sessionStore.session.first()
             val token = cloudSession.cloudToken ?: error("Войди в облачный аккаунт заново")
-            val remoteCover = if (coverPath != null) withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath), imageMime(File(coverPath)), token) } else null
+            val remoteCover = if (coverPath != null) {
+                onProgress("Загрузка обложки...")
+                withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath), imageMime(File(coverPath)), token) }
+            } else null
             val remoteTracks = JSONArray()
-            for (track in draft.tracks) {
+            for ((trackIndex, track) in draft.tracks.withIndex()) {
+                onProgress("Загрузка аудио (${trackIndex + 1} из ${draft.tracks.size})...")
                 val localFile = storage.copyAudio(track.audioUri).also {
                     copiedFiles.add(it)
                     localTrackFiles.add(it)
@@ -234,6 +245,7 @@ class TrackBoxRepository(context: Context) {
                 }
                 remoteTracks.put(JSONObject().put("title", track.title).put("lyrics", track.lyrics).put("audioPath", remoteAudio).put("isReupload", track.isCoverOrReupload).put("originalAuthor", track.originalAuthorName))
             }
+            onProgress("Публикация в каталог...")
             withContext(Dispatchers.IO) { cloud.publishAlbum(draft.title.trim(), remoteCover, remoteTracks, token) }
 
             database.withTransaction {
@@ -266,6 +278,18 @@ class TrackBoxRepository(context: Context) {
             }
         }.onFailure {
             copiedFiles.forEach(storage::delete)
+        }
+    }
+
+    suspend fun updateAvatar(uri: Uri): Result<String> = runCatching {
+        val localAvatar = storage.copyAvatar(uri)
+        try {
+            val token = sessionStore.session.first().cloudToken ?: error("Войди в облачный аккаунт заново")
+            val remotePath = withContext(Dispatchers.IO) { cloud.uploadAvatar(File(localAvatar), token) }
+            withContext(Dispatchers.IO) { cloud.setAvatar(remotePath, token) }
+            remotePath
+        } finally {
+            storage.delete(localAvatar)
         }
     }
 
