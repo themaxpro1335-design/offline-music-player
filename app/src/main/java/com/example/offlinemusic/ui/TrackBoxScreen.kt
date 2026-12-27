@@ -389,7 +389,8 @@ private fun HomeScreen(
     onShake = onWave,
     onChooseGenre = { showWaveSettings = true },
     onReset = onResetWave,
-    onFavorite = onFavoriteWave
+    onFavorite = onFavoriteWave,
+    isFavorite = favorites.any { it.songId == currentSong?.songId }
    )
   }
   item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Моя музыка",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));Text("Все  ›",color=Ice,modifier=Modifier.clickable(onClick=onAll))} }
@@ -421,7 +422,8 @@ private fun MyWaveCard(
     onShake: () -> Unit,
     onChooseGenre: () -> Unit,
     onReset: () -> Unit,
-    onFavorite: () -> Unit
+    onFavorite: () -> Unit,
+    isFavorite: Boolean
 ) {
     val transition = rememberInfiniteTransition(label = "wave-glow")
     val pulse by transition.animateFloat(
@@ -478,7 +480,7 @@ private fun MyWaveCard(
                     Text(currentSong?.artistName ?: "TrackBox • Моя волна", color = Muted, fontSize = 11.sp, maxLines = 1)
                 }
                 IconButton(onClick = onFavorite) {
-                    Icon(Icons.Default.FavoriteBorder, "В избранное", tint = Color.White)
+                    Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "В избранное", tint = if (isFavorite) Ice else Color.White)
                 }
             }
         }
