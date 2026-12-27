@@ -32,7 +32,8 @@ data class SongDraft(
     val lyrics: String? = null,
     val isCoverOrReupload: Boolean = false,
     val originalAuthorName: String? = null,
-    val coverUri: Uri? = null
+    val coverUri: Uri? = null,
+    val genre: String = "Другое"
 )
 
 data class AlbumTrackDraft(
@@ -53,7 +54,8 @@ data class AlbumDraft(
     val title: String,
     val artistName: String,
     val coverUri: Uri?,
-    val tracks: List<AlbumTrackDraft>
+    val tracks: List<AlbumTrackDraft>,
+    val genre: String = "Другое"
 )
 
 class TrackBoxRepository(context: Context) {
@@ -209,7 +211,7 @@ class TrackBoxRepository(context: Context) {
             onProgress("Публикация в каталог...")
             withContext(Dispatchers.IO) {
                 cloud.publishSong(draft.title.trim(), draft.lyrics, draft.isCoverOrReupload, draft.originalAuthorName,
-                    remoteAudio, remoteCover, token)
+                    remoteAudio, remoteCover, draft.genre, token)
             }
             songs.insert(
                 SongEntity(
@@ -220,7 +222,8 @@ class TrackBoxRepository(context: Context) {
                     isCoverOrReupload = draft.isCoverOrReupload,
                     originalAuthorName = draft.originalAuthorName?.trim()?.takeIf(String::isNotEmpty),
                     lyrics = draft.lyrics?.trim()?.takeIf(String::isNotEmpty),
-                    coverPath = coverPath
+                    coverPath = coverPath,
+                    genre = draft.genre
                 )
             )
         }.onFailure {
@@ -279,7 +282,7 @@ class TrackBoxRepository(context: Context) {
                 )
             }
             onProgress("Публикация в каталог...")
-            withContext(Dispatchers.IO) { cloud.publishAlbum(draft.title.trim(), remoteCover, remoteTracks, token) }
+            withContext(Dispatchers.IO) { cloud.publishAlbum(draft.title.trim(), remoteCover, remoteTracks, draft.genre, token) }
 
             database.withTransaction {
                 val albumId = albums.insert(
@@ -303,7 +306,8 @@ class TrackBoxRepository(context: Context) {
                             originalAuthorName = track.originalAuthorName?.trim()?.takeIf(String::isNotEmpty),
                             lyrics = track.lyrics?.trim()?.takeIf(String::isNotEmpty),
                             coverPath = localTrackCoverPaths[index] ?: coverPath,
-                            albumId = albumId
+                            albumId = albumId,
+                            genre = draft.genre
                         )
                     )
                 }
