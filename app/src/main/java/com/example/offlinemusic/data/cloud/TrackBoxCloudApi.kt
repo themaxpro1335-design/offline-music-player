@@ -9,6 +9,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 data class CloudArtist(val id: String, val performerName: String, val nickname: String, val session: String)
+data class CloudArtistProfile(val performerName: String, val nickname: String, val avatarPath: String?)
 data class CloudPublication(val id: String, val title: String, val isAlbum: Boolean, val coverPath: String? = null)
 data class CloudSong(
     val id: String,
@@ -20,6 +21,7 @@ data class CloudSong(
     val isReupload: Boolean,
     val originalAuthor: String?,
     val artistNickname: String = "",
+    val avatarPath: String? = null,
     val albumId: String? = null,
     val createdAtMillis: Long = 0L
 )
@@ -29,6 +31,7 @@ data class CloudAlbum(
     val artistName: String,
     val coverPath: String?,
     val artistNickname: String = "",
+    val avatarPath: String? = null,
     val createdAtMillis: Long = 0L
 )
 
@@ -105,6 +108,7 @@ class TrackBoxCloudApi {
                     isReupload = row.optBoolean("is_reupload"),
                     originalAuthor = row.optString("original_author").takeIf { it.isNotBlank() && it != "null" },
                     artistNickname = nickname,
+                    avatarPath = artistRow?.optString("avatar_path")?.takeIf { it.isNotBlank() && it != "null" },
                     albumId = row.optString("album_id").takeIf { it.isNotBlank() && it != "null" },
                     createdAtMillis = parseCreatedAt(row.optString("created_at"))
                 ))
@@ -122,6 +126,7 @@ class TrackBoxCloudApi {
                     artistName = artist,
                     coverPath = row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" },
                     artistNickname = artistRow?.optString("nickname").orEmpty(),
+                    avatarPath = artistRow?.optString("avatar_path")?.takeIf { it.isNotBlank() && it != "null" },
                     createdAtMillis = parseCreatedAt(row.optString("created_at"))
                 ))
             }
@@ -206,6 +211,56 @@ class TrackBoxCloudApi {
             connection.disconnect()
         }
         return path
+    }
+
+    fun artistProfile(session: String): CloudArtistProfile {
+        val artist = request("artist_profile", session = session).getJSONObject("artist")
+        return CloudArtistProfile(
+            performerName = artist.optString("performer_name"),
+            nickname = artist.optString("nickname"),
+            avatarPath = artist.optString("avatar_path").takeIf { it.isNotBlank() && it != "null" }
+        )
+    }
+
+    fun uploadAvatar(file: File, session: String): String {
+        require(file.isFile && file.length() > 0L) { "Файл аватарки не найден или пуст" }
+        val signed = request("create_avatar_upload", session = session)
+        val path = signed.optString("path").takeIf { it.isNotBlank() }
+            ?: error("Сервер не вернул путь аватарки")
+        val token = signed.optString("token").takeIf { it.isNotBlank() }
+            ?: error("Сервер не вернул токен загрузки аватарки")
+        val encodedPath = path.split('/').joinToString("/") {
+            URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+        }
+        val encodedToken = URLEncoder.encode(token, "UTF-8")
+        val uploadUrl = "$base/storage/v1/object/upload/sign/covers/$encodedPath?token=$encodedToken"
+        val connection = (URL(uploadUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            connectTimeout = 60000
+            readTimeout = 180000
+            doOutput = true
+            setRequestProperty("Content-Type", "image/jpeg")
+            setRequestProperty("apikey", key)
+            setRequestProperty("x-upsert", "false")
+            setFixedLengthStreamingMode(file.length())
+        }
+        try {
+            file.inputStream().buffered(16 * 1024).use { input ->
+                connection.outputStream.buffered(16 * 1024).use { output -> input.copyTo(output, 16 * 1024) }
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val detail = (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() }
+                error("Storage: загрузка аватарки завершилась HTTP $code: ${detail.take(1200)}")
+            }
+        } finally {
+            connection.disconnect()
+        }
+        return path
+    }
+
+    fun setAvatar(path: String, session: String) {
+        request("set_avatar", JSONObject().put("avatarPath", path), session)
     }
 
     fun publishSong(title: String, lyrics: String?, isReupload: Boolean, originalAuthor: String?, audioPath: String, coverPath: String?, session: String) {
