@@ -119,9 +119,20 @@ class PlaybackManager(context: Context) {
         val mediaItems = queue.map { song ->
             MediaItem.Builder()
                 .setMediaId(song.songId.toString())
-                .setUri(Uri.fromFile(File(song.audioPath)))
+                .setUri(
+                    if (song.audioPath.startsWith("https://") || song.audioPath.startsWith("http://"))
+                        Uri.parse(song.audioPath)
+                    else Uri.fromFile(File(song.audioPath))
+                )
                 .setMediaMetadata(
-                    MediaMetadata.Builder().setTitle(song.title).setArtist(song.artistName).build()
+                    MediaMetadata.Builder()
+                        .setTitle(song.title)
+                        .setArtist(song.artistName)
+                        .setArtworkUri(song.coverPath?.let { cover ->
+                            if (cover.startsWith("https://") || cover.startsWith("http://")) Uri.parse(cover)
+                            else Uri.fromFile(File(cover))
+                        })
+                        .build()
                 )
                 .build()
         }
