@@ -145,7 +145,10 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         waveOfflineOnly = waveOfflineOnly,
                         currentSong = selectedSong,
                         playing = playbackState.isPlaying,
-                        onToggleWave = vm::togglePlayback,
+                        onToggleWave = {
+                            if (playbackState.mediaId == null) vm.playWave(waveGenre, waveOfflineOnly, true)
+                            else vm.togglePlayback()
+                        },
                         onChooseWave = { genre, offline -> vm.playWave(genre, offline, true) },
                         onResetWave = vm::resetWave,
                         onFavoriteWave = { selectedSong?.let(vm::toggleFavorite) },
