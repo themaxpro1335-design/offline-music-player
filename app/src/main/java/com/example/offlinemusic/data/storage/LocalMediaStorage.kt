@@ -17,23 +17,26 @@ class LocalMediaStorage(context: Context) {
     private val covers = File(app.filesDir, "covers")
 
     fun copyAudio(uri: Uri): String = copy(uri, tracks, "audio")
-    fun copyCover(uri: Uri): String {
-        if (!covers.exists() && !covers.mkdirs()) throw IOException("Не удалось создать папку для обложек")
-        val bytes = (app.contentResolver.openInputStream(uri) ?: throw IOException("Не удалось открыть обложку"))
+    fun copyCover(uri: Uri): String = copyImage(uri, 1024, "cover")
+    fun copyAvatar(uri: Uri): String = copyImage(uri, 512, "avatar")
+
+    private fun copyImage(uri: Uri, maxDimension: Int, prefix: String): String {
+        if (!covers.exists() && !covers.mkdirs()) throw IOException("Не удалось создать папку для изображений")
+        val bytes = (app.contentResolver.openInputStream(uri) ?: throw IOException("Не удалось открыть изображение"))
             .use { it.readBytes() }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Выбранный файл не является изображением")
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= 1024 && bounds.outHeight / (sample * 2) >= 1024) sample *= 2
+        while (bounds.outWidth / (sample * 2) >= maxDimension && bounds.outHeight / (sample * 2) >= maxDimension) sample *= 2
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: throw IOException("Не удалось обработать обложку")
-        val ratio = minOf(1f, 1024f / maxOf(bitmap.width, bitmap.height))
+            ?: throw IOException("Не удалось обработать изображение")
+        val ratio = minOf(1f, maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height))
         val scaled = if (ratio < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1), (bitmap.height * ratio).toInt().coerceAtLeast(1), true) else bitmap
-        val target = File(covers, "cover_${UUID.randomUUID()}.jpg")
+        val target = File(covers, prefix + "_" + UUID.randomUUID() + ".jpg")
         try {
             target.outputStream().use { out ->
-                if (!scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)) throw IOException("Не удалось сжать обложку")
+                if (!scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)) throw IOException("Не удалось сжать изображение")
             }
             if (scaled !== bitmap) scaled.recycle()
             bitmap.recycle()
