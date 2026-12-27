@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.example.offlinemusic.data.local.entity.SongEntity
+import com.example.offlinemusic.data.cloud.ExternalTrack
 import com.example.offlinemusic.data.cloud.CloudSong
 import com.example.offlinemusic.data.cloud.CloudAlbum
 import com.example.offlinemusic.data.cloud.CloudPublication
@@ -76,6 +77,7 @@ fun TrackBoxApp(viewModel: TrackBoxViewModel = viewModel()) {
 private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Boolean) -> Unit) {
     val songs by vm.songs.collectAsStateWithLifecycle()
     val cloudSongs by vm.cloudSongs.collectAsStateWithLifecycle()
+    val externalSearchResults by vm.externalSearchResults.collectAsStateWithLifecycle()
     val cloudAlbums by vm.cloudAlbums.collectAsStateWithLifecycle()
     val myPublications by vm.myPublications.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
@@ -95,6 +97,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     var query by remember { mutableStateOf("") }
     var showThemeDialog by remember { mutableStateOf(false) }
     LaunchedEffect(tab) { if (tab == "Общий каталог") vm.refreshCloudCatalog() }
+    LaunchedEffect(query, tab) { if (tab == "Поиск") { delay(450); vm.searchExternal(query) } }
     LaunchedEffect(message) {
         if (!message.isNullOrBlank()) {
             delay(3_000)
@@ -206,6 +209,8 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                     "Поиск" -> SearchScreen(
                         query = query,
                         onQuery = { query = it },
+                        externalTracks = externalSearchResults,
+                        onPlayExternal = vm::playExternalTrack,
                         songs = songs.filter { it.title.contains(query, true) || it.artistName.contains(query, true) },
                         favorites = favorites,
                         onPlay = { selectedSong = it; vm.playSong(it) },
@@ -619,6 +624,8 @@ private fun SongLibrary(
 private fun SearchScreen(
     query: String,
     onQuery: (String) -> Unit,
+    externalTracks: List<ExternalTrack>,
+    onPlayExternal: (ExternalTrack) -> Unit,
     songs: List<SongEntity>,
     favorites: List<SongEntity>,
     onPlay: (SongEntity) -> Unit,
@@ -641,6 +648,19 @@ private fun SearchScreen(
             )
         )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(externalTracks, key = { it.id }) { track ->
+                Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable { onPlayExternal(track) }) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!track.coverUrl.isNullOrBlank()) AsyncImage(track.coverUrl, null, Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        else Icon(Icons.Default.Public, null, tint = Ice, modifier = Modifier.size(48.dp).padding(10.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("${track.artist} • ${track.provider}", color = Muted, fontSize = 11.sp, maxLines = 1)
+                        }
+                        Icon(Icons.Default.PlayArrow, "Слушать", tint = Ice)
+                    }
+                }
+            }
             items(songs, key = { it.songId }) { song ->
                 SongRow(song, favorites.any { it.songId == song.songId }, { onPlay(song) }, { onFavorite(song) }, { onDelete(song) })
             }
