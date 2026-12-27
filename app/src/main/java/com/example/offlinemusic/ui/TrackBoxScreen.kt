@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +89,12 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     var query by remember { mutableStateOf("") }
     var showThemeDialog by remember { mutableStateOf(false) }
     LaunchedEffect(tab) { if (tab == "Общий каталог") vm.refreshCloudCatalog() }
+    LaunchedEffect(message) {
+        if (!message.isNullOrBlank()) {
+            delay(3_000)
+            vm.dismissMessage()
+        }
+    }
     LaunchedEffect(playbackState.mediaId, songs, cloudSongs) {
         val activeId = playbackState.mediaId?.toLongOrNull()
         if (activeId != null) {
@@ -170,7 +177,8 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onPlayAlbum = { album ->
                             cloudSongs.firstOrNull { it.albumId == album.id }?.let { selectedSong = vm.asCloudPlayerSong(it) }
                             vm.playCloudAlbum(album)
-                        }
+                        },
+                        onDownloadAlbum = vm::downloadCloudAlbum
                     )
                     "Профиль" -> ProfileScreen(
                         sessionId = session.artistId,
@@ -786,10 +794,11 @@ private fun CloudCatalogScreen(
     onRefresh: () -> Unit,
     onDownload: (CloudSong) -> Unit,
     onPlaySong: (CloudSong) -> Unit,
-    onPlayAlbum: (CloudAlbum) -> Unit
+    onPlayAlbum: (CloudAlbum) -> Unit,
+    onDownloadAlbum: (CloudAlbum) -> Unit
 ) {
     val api = remember { TrackBoxCloudApi() }
-    val standaloneSongs = songs.filter { it.albumId == null }
+    var selectedAlbum by remember { mutableStateOf<CloudAlbum?>(null) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -802,7 +811,7 @@ private fun CloudCatalogScreen(
             Text("Альбомы • ${albums.size}", color = Ice, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 7.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 items(albums, key = { it.id }) { album ->
-                    Surface(color = Panel, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), modifier = Modifier.width(145.dp)) {
+                    Surface(color = Panel, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), modifier = Modifier.width(145.dp).clickable { selectedAlbum = album }) {
                         Column(Modifier.padding(10.dp)) {
                             if (album.coverPath != null) AsyncImage(api.publicUrl("covers", album.coverPath), null, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                             else Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF3A2B0D),Color(0xFF17140D)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.Album, null, tint = Ice, modifier = Modifier.size(34.dp)) }
@@ -828,12 +837,12 @@ private fun CloudCatalogScreen(
         Row(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Песни", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("${standaloneSongs.size} треков", color = Muted, fontSize = 11.sp)
+            Text("${songs.size} треков", color = Muted, fontSize = 11.sp)
         }
-        if (standaloneSongs.isEmpty()) {
+        if (songs.isEmpty()) {
             EmptyCard("♫", "Пока нет опубликованных песен", "Загляни позже — новые треки появятся здесь.")
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
-            items(standaloneSongs, key = { it.id }) { song ->
+            items(songs, key = { it.id }) { song ->
                 var menuExpanded by remember { mutableStateOf(false) }
                 Surface(color = Panel, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -847,13 +856,9 @@ private fun CloudCatalogScreen(
                             }
                             if (song.isReupload && !song.originalAuthor.isNullOrBlank()) Text("Оригинал: ${song.originalAuthor}", color = Ice, fontSize = 9.sp, maxLines = 1)
                         }
-                        IconButton(onClick = { onPlaySong(song) }, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.PlayArrow, "Слушать онлайн", tint = Ice)
-                        }
+                        IconButton(onClick = { onPlaySong(song) }, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.PlayArrow, "Слушать онлайн", tint = Ice) }
                         Box {
-                            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.MoreVert, "Меню трека", tint = Muted)
-                            }
+                            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.MoreVert, "Меню трека", tint = Muted) }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 TrackMenuHeader(song.title, song.artistName, song.coverPath?.let { api.publicUrl("covers", it) }, song.originalAuthor.takeIf { song.isReupload })
                                 DropdownMenuItem(
@@ -867,6 +872,52 @@ private fun CloudCatalogScreen(
                 }
             }
         }
+    }
+
+    val album = selectedAlbum
+    if (album != null) {
+        val albumTracks = songs.filter { it.albumId == album.id }.sortedBy { it.createdAtMillis }
+        AlertDialog(
+            onDismissRequest = { selectedAlbum = null },
+            title = {
+                Column {
+                    Text(album.title, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("${albumTracks.size} треков • ${album.artistName}", color = Muted, fontSize = 11.sp)
+                }
+            },
+            text = {
+                if (albumTracks.isEmpty()) Text("В этом альбоме пока нет опубликованных песен.", color = Muted)
+                else LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    items(albumTracks, key = { it.id }) { track ->
+                        Surface(color = Panel, shape = RoundedCornerShape(12.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(track.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text(track.artistName, color = Muted, fontSize = 10.sp, maxLines = 1)
+                                }
+                                IconButton(onClick = { onPlaySong(track) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.PlayArrow, "Слушать онлайн", tint = Ice) }
+                                IconButton(onClick = { onDownload(track) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Download, "Скачать в офлайн", tint = Ice) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { onDownloadAlbum(album) }, enabled = albumTracks.isNotEmpty()) {
+                        Icon(Icons.Default.Download, null, tint = Ice)
+                        Text("Весь альбом", color = Ice)
+                    }
+                    TextButton(onClick = { selectedAlbum = null }) { Text("Закрыть", color = Muted) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedAlbum = null; onPlayAlbum(album) }, enabled = albumTracks.isNotEmpty()) {
+                    Icon(Icons.Default.PlayArrow, null, tint = Ice)
+                    Text("Слушать альбом", color = Ice)
+                }
+            }
+        )
     }
 }
 
