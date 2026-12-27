@@ -1,6 +1,7 @@
 package com.example.offlinemusic.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.offlinemusic.data.local.entity.SongEntity
@@ -65,15 +66,65 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+    private val _avatarPath = MutableStateFlow<String?>(null)
+    val avatarPath: StateFlow<String?> = _avatarPath.asStateFlow()
+    private val _uploadProgress = MutableStateFlow<String?>(null)
+    val uploadProgress: StateFlow<String?> = _uploadProgress.asStateFlow()
 
     fun register(name: String, nickname: String, password: String) = runRepositoryAction { repository.register(name, nickname, password) }
     fun login(nickname: String, password: String) = runRepositoryAction { repository.login(nickname, password) }
-    fun addSong(artistId: Long, draft: SongDraft) = runRepositoryAction(
-        successMessage = "Песня опубликована в общем каталоге", refreshCatalog = true
-    ) { repository.addSong(artistId, draft) }
-    fun addAlbum(artistId: Long, draft: AlbumDraft) = runRepositoryAction(
-        successMessage = "Альбом опубликован в общем каталоге", refreshCatalog = true
-    ) { repository.addAlbum(artistId, draft) }
+    fun addSong(artistId: Long, draft: SongDraft) = runPublishAction { onProgress ->
+        repository.addSong(artistId, draft, onProgress)
+    }
+    fun addAlbum(artistId: Long, draft: AlbumDraft) = runPublishAction { onProgress ->
+        repository.addAlbum(artistId, draft, onProgress)
+    }
+
+    private fun runPublishAction(action: suspend ((String) -> Unit) -> Result<Long>) {
+        viewModelScope.launch {
+            if (_uploadProgress.value != null) return@launch
+            try {
+                action { stage -> _uploadProgress.value = stage }
+                    .onSuccess {
+                        refreshCloudCatalog()
+                        loadMyPublications()
+                        _message.value = "Релиз опубликован!"
+                    }
+                    .onFailure { error ->
+                        _message.value = error.message?.takeIf { it.isNotBlank() }
+                            ?: "Не удалось опубликовать релиз"
+                    }
+            } finally {
+                _uploadProgress.value = null
+            }
+        }
+    }
+
+    fun loadArtistProfile() {
+        viewModelScope.launch {
+            val token = session.value.cloudToken ?: return@launch
+            runCatching { withContext(Dispatchers.IO) { cloud.artistProfile(token) } }
+                .onSuccess {
+                    _performerName.value = it.performerName
+                    _avatarPath.value = it.avatarPath
+                }
+                .onFailure { _message.value = it.message ?: "Не удалось загрузить профиль исполнителя" }
+        }
+    }
+
+    fun updateAvatar(uri: Uri) {
+        viewModelScope.launch {
+            if (_uploadProgress.value != null) return@launch
+            _uploadProgress.value = "Обработка аватарки..."
+            repository.updateAvatar(uri)
+                .onSuccess {
+                    _avatarPath.value = it
+                    _message.value = "Аватарка исполнителя обновлена"
+                }
+                .onFailure { _message.value = it.message ?: "Не удалось обновить аватарку" }
+            _uploadProgress.value = null
+        }
+    }
     fun createPlaylist(title: String) = runRepositoryAction { repository.createPlaylist(title) }
 
     fun refreshCloudCatalog() {
