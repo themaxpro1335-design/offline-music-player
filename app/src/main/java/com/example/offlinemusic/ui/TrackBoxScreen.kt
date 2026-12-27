@@ -130,6 +130,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         },
                         onPlay = { song -> selectedSong = song; vm.playSong(song) },
                         onFavorite = vm::toggleFavorite,
+                        onMenu = { selectedSong = it },
                         newRelease = russianBoyRelease,
                         onPlayNewRelease = vm::playRussianBoyRelease,
                         onDismissNewRelease = vm::dismissRussianBoyRelease
@@ -151,7 +152,14 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onDelete = vm::deleteLocalSong
                     )
                     "Плейлисты" -> PlaylistScreen(playlists.map { it.title }, vm)
-                    "Общий каталог" -> CloudCatalogScreen(cloudSongs, cloudAlbums, vm::refreshCloudCatalog, vm::downloadCloudSong)
+                    "Общий каталог" -> CloudCatalogScreen(
+                        cloudSongs, cloudAlbums, vm::refreshCloudCatalog, vm::downloadCloudSong,
+                        onPlaySong = { selectedSong = vm.asCloudPlayerSong(it); vm.playCloudSong(it) },
+                        onPlayAlbum = { album ->
+                            cloudSongs.firstOrNull { it.albumId == album.id }?.let { selectedSong = vm.asCloudPlayerSong(it) }
+                            vm.playCloudAlbum(album)
+                        }
+                    )
                     "Профиль" -> ProfileScreen(
                         sessionId = session.artistId,
                         nickname = session.nickname.orEmpty(),
@@ -185,7 +193,9 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                     onOpen = { fullPlayer = true }, onPlay = vm::togglePlayback,
                     onPrevious = vm::previousTrack, onNext = vm::nextTrack,
                     onShuffle = { vm.setShuffle(!playbackState.shuffle) }, onRepeat = { vm.setRepeat(!playbackState.repeat) },
-                    onFavorite = { vm.toggleFavorite(selectedSong!!) }, onSeek = vm::seekTo
+                    onFavorite = { vm.toggleFavorite(selectedSong!!) },
+                    onDownload = { vm.downloadCurrentCloudSong(selectedSong!!) },
+                    canDownload = selectedSong!!.audioPath.startsWith("https://") || selectedSong!!.audioPath.startsWith("http://"), onSeek = vm::seekTo
                 )
                 BottomNavigation(tab, hasUnplayedRussianBoyRelease) { tab = it }
             }
@@ -305,6 +315,7 @@ private fun HomeScreen(
     onWave: () -> Unit,
     onPlay: (SongEntity) -> Unit,
     onFavorite: (SongEntity) -> Unit,
+    onMenu: (SongEntity) -> Unit,
     newRelease: CloudRelease?,
     onPlayNewRelease: (CloudRelease) -> Unit,
     onDismissNewRelease: () -> Unit
@@ -373,7 +384,7 @@ private fun HomeScreen(
    Column(Modifier.width(112.dp)){Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(15.dp)).background(Color(0xFF302817))){
     if(song.coverPath!=null)AsyncImage(File(song.coverPath),null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop) else Icon(Icons.Default.MusicNote,null,tint=Ice,modifier=Modifier.align(Alignment.Center).size(38.dp))
     FilledIconButton(onClick={onPlay(song)},modifier=Modifier.align(Alignment.BottomEnd).padding(6.dp).size(34.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White,contentColor=Color.Black)){Icon(Icons.Default.PlayArrow,null)}
-   };Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f).clickable{onPlay(song)}.padding(top=5.dp)){Text(song.title,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1);Text(song.artistName,color=Muted,fontSize=10.sp,maxLines=1)};IconButton(onClick={onFavorite(song)},modifier=Modifier.size(27.dp)){Icon(Icons.Default.MoreVert,null,tint=Muted)}}}
+   };Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f).clickable{onPlay(song)}.padding(top=5.dp)){Text(song.title,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1);Text(song.artistName,color=Muted,fontSize=10.sp,maxLines=1)};IconButton(onClick={onMenu(song)},modifier=Modifier.size(27.dp)){Icon(Icons.Default.MoreVert,null,tint=Muted)}}}
   }}}
  }
 }
@@ -685,7 +696,9 @@ private fun CloudCatalogScreen(
     songs: List<CloudSong>,
     albums: List<CloudAlbum>,
     onRefresh: () -> Unit,
-    onDownload: (CloudSong) -> Unit
+    onDownload: (CloudSong) -> Unit,
+    onPlaySong: (CloudSong) -> Unit,
+    onPlayAlbum: (CloudAlbum) -> Unit
 ) {
     val api = remember { TrackBoxCloudApi() }
     Column(Modifier.fillMaxSize()) {
@@ -709,6 +722,15 @@ private fun CloudCatalogScreen(
                                 ArtistMiniAvatar(album.avatarPath, album.artistNickname.ifBlank { album.artistName }, api)
                                 Text(album.artistName, color = Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
                             }
+                            FilledTonalButton(
+                                onClick = { onPlayAlbum(album) },
+                                modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFF332A16), contentColor = Ice),
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 5.dp)
+                            ) {
+                                Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
+                                Text("Слушать", fontSize = 10.sp)
+                            }
                         }
                     }
                 }
@@ -723,11 +745,12 @@ private fun CloudCatalogScreen(
             EmptyCard("♫", "Пока нет опубликованных песен", "Загляни позже — новые треки появятся здесь.")
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
             items(songs, key = { it.id }) { song ->
+                var menuExpanded by remember { mutableStateOf(false) }
                 Surface(color = Panel, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (song.coverPath != null) AsyncImage(api.publicUrl("covers", song.coverPath), null, Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                         else Box(Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF3A2B0D),Color(0xFF17140D)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice, modifier = Modifier.size(27.dp)) }
-                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp).clickable { onPlaySong(song) }) {
                             Text(song.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ArtistMiniAvatar(song.avatarPath, song.artistNickname.ifBlank { song.artistName }, api)
@@ -735,10 +758,21 @@ private fun CloudCatalogScreen(
                             }
                             if (song.isReupload && !song.originalAuthor.isNullOrBlank()) Text("Оригинал: ${song.originalAuthor}", color = Ice, fontSize = 9.sp, maxLines = 1)
                         }
-                        FilledTonalButton(onClick = { onDownload(song) }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFF332A16), contentColor = Ice), contentPadding = PaddingValues(horizontal = 9.dp, vertical = 7.dp)) {
-                            Icon(Icons.Default.Download, null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Скачать в офлайн", fontSize = 9.sp)
+                        IconButton(onClick = { onPlaySong(song) }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Default.PlayArrow, "Слушать онлайн", tint = Ice)
+                        }
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.MoreVert, "Меню трека", tint = Muted)
+                            }
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                TrackMenuHeader(song.title, song.artistName, song.coverPath?.let { api.publicUrl("covers", it) }, song.originalAuthor.takeIf { song.isReupload })
+                                DropdownMenuItem(
+                                    text = { Text("Скачать в офлайн") },
+                                    leadingIcon = { Icon(Icons.Default.Download, null) },
+                                    onClick = { menuExpanded = false; onDownload(song) }
+                                )
+                            }
                         }
                     }
                 }
