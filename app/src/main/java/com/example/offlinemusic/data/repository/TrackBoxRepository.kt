@@ -40,7 +40,13 @@ data class AlbumTrackDraft(
     val audioUri: Uri,
     val lyrics: String? = null,
     val isCoverOrReupload: Boolean = false,
-    val originalAuthorName: String? = null
+    val originalAuthorName: String? = null,
+    val coverUri: Uri? = null
+)
+
+data class AlbumTrackCoverDraft(
+    val songId: String,
+    val coverUri: Uri
 )
 
 data class AlbumDraft(
@@ -244,7 +250,16 @@ class TrackBoxRepository(context: Context) {
                 withContext(Dispatchers.IO) { cloud.upload("covers", File(coverPath), imageMime(File(coverPath)), token) }
             } else null
             val remoteTracks = JSONArray()
+            val localTrackCoverPaths = mutableListOf<String?>()
             for ((trackIndex, track) in draft.tracks.withIndex()) {
+                val localTrackCover = track.coverUri?.let { storage.copyCover(it).also(copiedFiles::add) }
+                localTrackCoverPaths += localTrackCover
+                val remoteTrackCover = if (localTrackCover != null) {
+                    onProgress("Загрузка обложки трека ${trackIndex + 1} из ${draft.tracks.size}...")
+                    withContext(Dispatchers.IO) {
+                        cloud.upload("covers", File(localTrackCover), imageMime(File(localTrackCover)), token)
+                    }
+                } else remoteCover
                 onProgress("Загрузка аудио (${trackIndex + 1} из ${draft.tracks.size})...")
                 val localFile = storage.copyAudio(track.audioUri).also {
                     copiedFiles.add(it)
@@ -253,7 +268,15 @@ class TrackBoxRepository(context: Context) {
                 val remoteAudio = withContext(Dispatchers.IO) {
                     cloud.upload("tracks", File(localFile), audioMime(File(localFile)), token)
                 }
-                remoteTracks.put(JSONObject().put("title", track.title).put("lyrics", track.lyrics).put("audioPath", remoteAudio).put("isReupload", track.isCoverOrReupload).put("originalAuthor", track.originalAuthorName))
+                remoteTracks.put(
+                    JSONObject()
+                        .put("title", track.title)
+                        .put("lyrics", track.lyrics)
+                        .put("audioPath", remoteAudio)
+                        .put("coverPath", remoteTrackCover)
+                        .put("isReupload", track.isCoverOrReupload)
+                        .put("originalAuthor", track.originalAuthorName)
+                )
             }
             onProgress("Публикация в каталог...")
             withContext(Dispatchers.IO) { cloud.publishAlbum(draft.title.trim(), remoteCover, remoteTracks, token) }
@@ -279,7 +302,7 @@ class TrackBoxRepository(context: Context) {
                             isCoverOrReupload = track.isCoverOrReupload,
                             originalAuthorName = track.originalAuthorName?.trim()?.takeIf(String::isNotEmpty),
                             lyrics = track.lyrics?.trim()?.takeIf(String::isNotEmpty),
-                            coverPath = coverPath,
+                            coverPath = localTrackCoverPaths[index] ?: coverPath,
                             albumId = albumId
                         )
                     )
@@ -288,6 +311,26 @@ class TrackBoxRepository(context: Context) {
             }
         }.onFailure {
             copiedFiles.forEach(storage::delete)
+        }
+    }
+
+    suspend fun updateAlbumCovers(albumId: String, updates: List<AlbumTrackCoverDraft>): Result<Unit> {
+        val temporaryFiles = mutableListOf<String>()
+        return runCatching {
+            require(albumId.matches(Regex("^[0-9a-f-]{36}$", RegexOption.IGNORE_CASE))) { "Некорректный ID альбома" }
+            require(updates.isNotEmpty()) { "Выбери хотя бы одну обложку для изменения" }
+            val token = sessionStore.session.first().cloudToken ?: error("Войди в облачный аккаунт заново")
+            val uploaded = linkedMapOf<String, String>()
+            for ((index, update) in updates.withIndex()) {
+                val localCover = storage.copyCover(update.coverUri).also(temporaryFiles::add)
+                val remotePath = withContext(Dispatchers.IO) {
+                    cloud.upload("covers", File(localCover), imageMime(File(localCover)), token)
+                }
+                uploaded[update.songId] = remotePath
+            }
+            withContext(Dispatchers.IO) { cloud.updateAlbumCovers(albumId, uploaded, token) }
+        }.also {
+            temporaryFiles.forEach(storage::delete)
         }
     }
 
