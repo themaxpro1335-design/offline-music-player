@@ -210,6 +210,54 @@ Deno.serve(async (req: Request) => {
       ]);
       return response({ songs, albums });
     }
+    if (action === "album_cover_editor") {
+      const albumId = String(input.albumId ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(albumId)) return response({ error: "Некорректный ID альбома" }, 400);
+      const albums = await rest("/rest/v1/albums?select=id,title,cover_path&id=eq." + encodeURIComponent(albumId) +
+        "&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true");
+      if (!Array.isArray(albums) || albums.length === 0) return response({ error: "Альбом не найден или принадлежит другому исполнителю" }, 404);
+      const tracks = await rest("/rest/v1/songs?select=id,title,cover_path,created_at&album_id=eq." +
+        encodeURIComponent(albumId) + "&artist_id=eq." + encodeURIComponent(artist.id) +
+        "&is_published=eq.true&order=created_at.asc");
+      return response({ album: albums[0], tracks: tracks ?? [] });
+    }
+    if (action === "update_album_covers") {
+      const albumId = String(input.albumId ?? "");
+      const trackCovers = Array.isArray(input.trackCovers) ? input.trackCovers : [];
+      if (!/^[0-9a-f-]{36}$/i.test(albumId)) return response({ error: "Некорректный ID альбома" }, 400);
+      if (trackCovers.length < 1 || trackCovers.length > 40) return response({ error: "Выбери от 1 до 40 обложек" }, 400);
+      const albums = await rest("/rest/v1/albums?select=id&id=eq." + encodeURIComponent(albumId) +
+        "&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true");
+      if (!Array.isArray(albums) || albums.length === 0) return response({ error: "Альбом не найден или принадлежит другому исполнителю" }, 404);
+      const seen = new Set<string>();
+      const updates = trackCovers.map((item: Record<string, unknown>) => {
+        const songId = String(item.songId ?? "");
+        const coverPath = String(item.coverPath ?? "");
+        if (!/^[0-9a-f-]{36}$/i.test(songId) || seen.has(songId)) throw new Error("Некорректный или повторяющийся ID трека");
+        seen.add(songId);
+        if (!coverPath.startsWith(artist.id + "/") ||
+            coverPath.split("/").some(part => !part || part === "." || part === "..")) {
+          throw new Error("Некорректный путь обложки трека");
+        }
+        return { songId, coverPath };
+      });
+      const idsFilter = updates.map(item => item.songId).join(",");
+      const ownedTracks = await rest("/rest/v1/songs?select=id&id=in.(" + idsFilter + ")&album_id=eq." +
+        encodeURIComponent(albumId) + "&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true");
+      if (!Array.isArray(ownedTracks) || ownedTracks.length !== updates.length) {
+        return response({ error: "Один или несколько треков не принадлежат этому альбому" }, 403);
+      }
+      for (const update of updates) {
+        await rest("/rest/v1/songs?id=eq." + encodeURIComponent(update.songId) +
+          "&album_id=eq." + encodeURIComponent(albumId) + "&artist_id=eq." + encodeURIComponent(artist.id), {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ cover_path: update.coverPath })
+        });
+      }
+      console.log("[trackbox-api] album covers updated", JSON.stringify({ requestId, albumId, artistId: artist.id, trackCount: updates.length }));
+      return response({ ok: true, updatedTracks: updates.length });
+    }
     if (action === "delete_song") {
       const id = String(input.id ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "Некорректный ID песни" }, 400);
@@ -272,7 +320,9 @@ Deno.serve(async (req: Request) => {
       }
       if (coverPath && !coverPath.startsWith(artist.id + "/")) return response({ error: "Некорректная обложка" }, 400);
       for (const t of tracks) {
+        const trackCover = t.coverPath ? String(t.coverPath) : "";
         if (!String(t.audioPath ?? "").startsWith(artist.id + "/") ||
+            (trackCover && (!trackCover.startsWith(artist.id + "/") || trackCover.split("/").some((part: string) => !part || part === "." || part === ".."))) ||
             !String(t.title ?? "").trim() ||
             (Boolean(t.isReupload) && !String(t.originalAuthor ?? "").trim())) {
           return response({ error: "Некорректный трек альбома или не указан оригинальный автор" }, 400);
