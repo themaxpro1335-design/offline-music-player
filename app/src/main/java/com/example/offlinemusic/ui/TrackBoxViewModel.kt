@@ -65,6 +65,8 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
     private val _waveOfflineStatus = MutableStateFlow(false)
     val waveOfflineStatus: StateFlow<Boolean> = _waveOfflineStatus.asStateFlow()
+    private val _externalSearchResults = MutableStateFlow<List<ExternalTrack>>(emptyList())
+    val externalSearchResults: StateFlow<List<ExternalTrack>> = _externalSearchResults.asStateFlow()
     private val _cloudSongs = MutableStateFlow<List<CloudSong>>(emptyList())
     val cloudSongs: StateFlow<List<CloudSong>> = _cloudSongs.asStateFlow()
     private val _cloudAlbums = MutableStateFlow<List<CloudAlbum>>(emptyList())
@@ -538,6 +540,22 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             check(queue.isNotEmpty()) { if (genre == null) "Пока нет доступных песен" else "В жанре «$genre» пока нет песен" }
             playback.playQueue(queue.shuffled(), shuffle = true)
         }.onFailure { _message.value = it.message ?: "Не удалось запустить Мою волну" }
+    }
+
+
+    fun searchExternal(query: String) {
+        if (query.trim().length < 2) { _externalSearchResults.value = emptyList(); return }
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { cloud.externalSearch(query.trim(), null).first } }
+                .onSuccess { _externalSearchResults.value = it }
+        }
+    }
+
+    fun playExternalTrack(track: ExternalTrack) {
+        viewModelScope.launch {
+            runCatching { playback.playQueue(listOf(asExternalPlayerSong(track))) }
+                .onFailure { _message.value = it.message ?: "Не удалось воспроизвести внешний трек" }
+        }
     }
 
     private fun asExternalPlayerSong(track: ExternalTrack): SongEntity {
