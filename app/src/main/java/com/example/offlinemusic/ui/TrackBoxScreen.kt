@@ -780,6 +780,7 @@ private fun CloudCatalogScreen(
     onPlayAlbum: (CloudAlbum) -> Unit
 ) {
     val api = remember { TrackBoxCloudApi() }
+    val standaloneSongs = songs.filter { it.albumId == null }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -818,12 +819,12 @@ private fun CloudCatalogScreen(
         Row(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Песни", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("${songs.size} треков", color = Muted, fontSize = 11.sp)
+            Text("${standaloneSongs.size} треков", color = Muted, fontSize = 11.sp)
         }
-        if (songs.isEmpty()) {
+        if (standaloneSongs.isEmpty()) {
             EmptyCard("♫", "Пока нет опубликованных песен", "Загляни позже — новые треки появятся здесь.")
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
-            items(songs, key = { it.id }) { song ->
+            items(standaloneSongs, key = { it.id }) { song ->
                 var menuExpanded by remember { mutableStateOf(false) }
                 Surface(color = Panel, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine), modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
