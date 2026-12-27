@@ -413,6 +413,131 @@ private fun HomeScreen(
  }
 }
 @Composable
+private fun MyWaveCard(
+    genre: String?,
+    currentSong: SongEntity?,
+    playing: Boolean,
+    onPlayPause: () -> Unit,
+    onShake: () -> Unit,
+    onChooseGenre: () -> Unit,
+    onReset: () -> Unit,
+    onFavorite: () -> Unit
+) {
+    val transition = rememberInfiniteTransition(label = "wave-glow")
+    val pulse by transition.animateFloat(
+        initialValue = .88f, targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "wave-pulse"
+    )
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF17130F), Color(0xFF101116), Night)))
+            .padding(horizontal = 13.dp, vertical = 13.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Text(genre ?: "Все жанры", color = Ice, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            if (genre != null) {
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(25.dp).clip(CircleShape).background(Ice).clickable(onClick = onReset), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Close, "Сбросить жанр", tint = Night, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(238.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(250.dp).blur(42.dp)) {
+                val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                drawCircle(Brush.radialGradient(listOf(Color(0xCCFFCC00), Color(0x88FF7A00), Color.Transparent)), radius = size.minDimension * .43f * pulse, center = center)
+                drawCircle(Brush.radialGradient(listOf(Color(0x66FF3D28), Color.Transparent)), radius = size.minDimension * .48f, center = androidx.compose.ui.geometry.Offset(size.width * .72f, size.height * .32f))
+                drawCircle(Brush.radialGradient(listOf(Color(0x5577A9C9), Color.Transparent)), radius = size.minDimension * .34f, center = androidx.compose.ui.geometry.Offset(size.width * .28f, size.height * .72f))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Моя волна", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(15.dp))
+                Box(Modifier.size(94.dp).shadow(18.dp, CircleShape).clip(CircleShape).background(Ice).clickable(onClick = onPlayPause), contentAlignment = Alignment.Center) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (playing) "Пауза" else "Слушать волну", tint = Color.Black, modifier = Modifier.size(48.dp))
+                }
+            }
+        }
+        Surface(
+            Modifier.fillMaxWidth().padding(horizontal = 3.dp),
+            color = Color(0xCC242428), shape = RoundedCornerShape(40.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x22FFFFFF))
+        ) {
+            Row(Modifier.height(66.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF302817)), contentAlignment = Alignment.Center) {
+                    val cover = currentSong?.coverPath
+                    if (!cover.isNullOrBlank()) {
+                        AsyncImage(model = if (cover.startsWith("http")) cover else File(cover), contentDescription = "Обложка текущего трека",
+                            modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    } else Icon(Icons.Default.MusicNote, null, tint = Ice)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(currentSong?.title ?: "Выбери жанр и слушай", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(currentSong?.artistName ?: "TrackBox • Моя волна", color = Muted, fontSize = 11.sp, maxLines = 1)
+                }
+                IconButton(onClick = onFavorite) {
+                    Icon(Icons.Default.FavoriteBorder, "В избранное", tint = Color.White)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 17.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            WaveAction(Icons.Default.Shuffle, "Встряхнуть\nволну", onShake)
+            WaveAction(Icons.Default.Tune, "Выбрать\nжанр", onChooseGenre)
+            WaveAction(Icons.Default.Replay, "Назад к\nпривычному", onReset)
+        }
+    }
+}
+
+@Composable
+private fun WaveAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Column(Modifier.width(94.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = Ice, modifier = Modifier.size(31.dp))
+        Text(label, color = Color.White, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WaveGenreSheet(
+    selectedGenre: String?,
+    offlineOnly: Boolean,
+    onSelect: (String?, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var offline by remember(offlineOnly) { mutableStateOf(offlineOnly) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF111216), contentColor = Color.White) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 26.dp)) {
+            Text("Настроить мою волну", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text("Выбери настроение — TrackBox соберёт очередь из всех исполнителей.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Источник музыки", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (offline) "Только песни, сохранённые на устройстве" else "Общий каталог + моя музыка", color = Muted, fontSize = 10.sp)
+                }
+                Switch(checked = offline, onCheckedChange = { offline = it }, colors = SwitchDefaults.colors(checkedThumbColor = Night, checkedTrackColor = Ice))
+            }
+            Text("Жанры", color = Ice, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 9.dp))
+            val genres = listOf("Шансон", "Поп", "Рэп / Хип-хоп", "Рок", "Электроника", "Фонк", "Лирика", "Дворовая", "Инструментал", "Другое")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedGenre == null, onClick = { onSelect(null, offline) }, label = { Text("Все жанры") },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Ice, selectedLabelColor = Night))
+                genres.forEach { genre ->
+                    FilterChip(selected = selectedGenre == genre, onClick = { onSelect(genre, offline) }, label = { Text(genre) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Ice, selectedLabelColor = Night))
+                }
+            }
+            Button(onClick = { onSelect(selectedGenre, offline) }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Night)) {
+                Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("Запустить волну", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun RussianBoyReleaseCard(
     release: CloudRelease,
     onPlay: () -> Unit,
