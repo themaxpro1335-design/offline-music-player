@@ -83,6 +83,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     val hasUnplayedRussianBoyRelease by vm.hasUnplayedRussianBoyRelease.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf("Главная") }
     var selectedSong by remember { mutableStateOf<SongEntity?>(null) }
+    var overflowSong by remember { mutableStateOf<SongEntity?>(null) }
     var fullPlayer by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -130,7 +131,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         },
                         onPlay = { song -> selectedSong = song; vm.playSong(song) },
                         onFavorite = vm::toggleFavorite,
-                        onMenu = { selectedSong = it },
+                        onMenu = { overflowSong = it },
                         newRelease = russianBoyRelease,
                         onPlayNewRelease = vm::playRussianBoyRelease,
                         onDismissNewRelease = vm::dismissRussianBoyRelease
@@ -199,6 +200,23 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                 )
                 BottomNavigation(tab, hasUnplayedRussianBoyRelease) { tab = it }
             }
+        }
+        if (overflowSong != null) {
+            val item = overflowSong!!
+            AlertDialog(
+                onDismissRequest = { overflowSong = null },
+                title = { TrackMenuHeader(item.title, item.artistName, item.coverPath, item.originalAuthorName.takeIf { item.isCoverOrReupload }) },
+                text = { Text("Действия с треком", color = Muted) },
+                confirmButton = {
+                    Row {
+                        TextButton(onClick = { overflowSong = null; vm.toggleFavorite(item) }) { Text("В избранное", color = Ice) }
+                        if (item.audioPath.startsWith("http://") || item.audioPath.startsWith("https://")) {
+                            TextButton(onClick = { overflowSong = null; vm.downloadCurrentCloudSong(item) }) { Text("Скачать", color = Ice) }
+                        }
+                    }
+                },
+                dismissButton = { TextButton(onClick = { overflowSong = null }) { Text("Закрыть", color = Muted) } }
+            )
         }
         if (showThemeDialog) { AlertDialog(onDismissRequest = { showThemeDialog = false }, title = { Text("Оформление TrackBox") }, text = { Column { TextButton(onClick = { onTheme(false); showThemeDialog = false }) { Text("Чёрно-золотая тема", color = Ice) }; TextButton(onClick = { onTheme(true); showThemeDialog = false }) { Text("Классическая жёлтая тема", color = Ice) } } }, confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("Закрыть") } }) }
         if (!message.isNullOrBlank()) {
@@ -486,6 +504,37 @@ private fun SearchScreen(
 }
 
 @Composable
+private fun TrackMenuHeader(title: String, artist: String, coverPath: String?, originalAuthor: String?) {
+    Row(
+        Modifier.widthIn(min = 220.dp, max = 290.dp).padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (!coverPath.isNullOrBlank()) {
+            AsyncImage(
+                model = coverModel(coverPath),
+                contentDescription = "Обложка песни",
+                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(12.dp)),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+            )
+        } else {
+            Box(
+                Modifier.size(60.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF4A3510), Color(0xFF11141D)))),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.MusicNote, null, tint = Ice, modifier = Modifier.size(28.dp)) }
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text(artist, color = Muted, fontSize = 11.sp, maxLines = 1)
+            if (!originalAuthor.isNullOrBlank()) Text("Оригинал: $originalAuthor", color = Ice, fontSize = 9.sp, maxLines = 1)
+        }
+    }
+}
+
+private fun coverModel(path: String): Any =
+    if (path.startsWith("https://") || path.startsWith("http://")) path else File(path)
+
+@Composable
 private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onDelete: () -> Unit = {}) {
     var menuExpanded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -520,6 +569,8 @@ private fun SongRow(song: SongEntity, favorite: Boolean, onPlay: () -> Unit, onF
             Box {
                 IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, null, tint = Muted) }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    TrackMenuHeader(song.title, song.artistName, song.coverPath, song.originalAuthorName.takeIf { song.isCoverOrReupload })
+                    Divider(color = GoldLine)
                     DropdownMenuItem(text = { Text("Удалить с устройства") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = {
                         menuExpanded = false
                         confirmDelete = true
@@ -543,21 +594,34 @@ private fun MiniPlayer(
     onPrevious: () -> Unit, onNext: () -> Unit, progress: Float,
     positionMs: Long, durationMs: Long, shuffled: Boolean, repeating: Boolean,
     favorite: Boolean, onShuffle: () -> Unit, onRepeat: () -> Unit,
-    onFavorite: () -> Unit, onSeek: (Long) -> Unit
+    onFavorite: () -> Unit, onSeek: (Long) -> Unit, onDownload: () -> Unit
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxWidth().padding(bottom = 7.dp).clickable(onClick = onOpen),
         color = Color(0xEB16181F), shape = RoundedCornerShape(20.dp),
         border = androidx.compose.foundation.BorderStroke(0.8.dp, Brush.linearGradient(listOf(Color(0x88FFCC66), Color(0x334A7BA8)))), shadowElevation = 12.dp) {
         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xEB16181F),Color(0xEB12141A))),RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (song.coverPath != null) AsyncImage(File(song.coverPath), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                if (song.coverPath != null) AsyncImage(coverModel(song.coverPath), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 else Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF3A2B0D),Color(0xFF17140D)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice) }
                 Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
                     Text(song.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
                     Text(song.artistName, color = Muted, fontSize = 10.sp, maxLines = 1)
                 }
                 IconButton(onClick = onFavorite, modifier = Modifier.size(34.dp)) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = Ice) }
-                IconButton(onClick = onOpen, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.MoreVert, null, tint = Muted) }
+                Box {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.MoreVert, null, tint = Muted) }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        TrackMenuHeader(song.title, song.artistName, song.coverPath, song.originalAuthorName.takeIf { song.isCoverOrReupload })
+                        if (song.audioPath.startsWith("http://") || song.audioPath.startsWith("https://")) {
+                            DropdownMenuItem(
+                                text = { Text("Скачать в офлайн") },
+                                leadingIcon = { Icon(Icons.Default.Download, null) },
+                                onClick = { menuExpanded = false; onDownload() }
+                            )
+                        }
+                    }
+                }
             }
             Slider(value = progress.coerceIn(0f, 1f), onValueChange = { if (durationMs > 0L) onSeek((durationMs * it).toLong()) },
                 modifier = Modifier.fillMaxWidth().height(25.dp),
@@ -594,12 +658,14 @@ private fun FullPlayer(
     onFavorite: () -> Unit,
     isFavorite: Boolean,
     positionMs: Long,
-    durationMs: Long
+    durationMs: Long,
+    onDownload: () -> Unit,
+    canDownload: Boolean
 ) {
     var lyricsTab by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF12345A), Night, Color.Black)))) {
         if (song.coverPath != null) {
-            AsyncImage(File(song.coverPath), null, Modifier.fillMaxSize().blur(22.dp), alpha = .18f)
+            AsyncImage(coverModel(song.coverPath), null, Modifier.fillMaxSize().blur(22.dp), alpha = .18f)
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp)) {
             Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -612,7 +678,7 @@ private fun FullPlayer(
             Spacer(Modifier.weight(.7f))
             if (!lyricsTab) {
                 if (song.coverPath != null) {
-                    AsyncImage(File(song.coverPath), null, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    AsyncImage(coverModel(song.coverPath), null, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                 } else {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A2B0D), Color(0xFF11141D)))), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.MusicNote, null, tint = Ice, modifier = Modifier.size(120.dp))
@@ -621,6 +687,17 @@ private fun FullPlayer(
                 Spacer(Modifier.height(26.dp))
                 Text(song.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                 Text(song.artistName, color = Muted, fontSize = 15.sp)
+                if (song.isCoverOrReupload && !song.originalAuthorName.isNullOrBlank()) {
+                    Text("Оригинальный автор: ${song.originalAuthorName}", color = Ice, fontSize = 11.sp)
+                }
+                if (canDownload) {
+                    FilledTonalButton(onClick = onDownload, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFF332A16), contentColor = Ice)) {
+                        Icon(Icons.Default.Download, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Скачать в офлайн")
+                    }
+                }
                 Spacer(Modifier.height(24.dp))
                 LinearProgressIndicator(progress = { if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape), color = Ice, trackColor = Color(0x5538BDF8))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
