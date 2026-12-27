@@ -409,7 +409,18 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun toggleFavorite(song: SongEntity) {
-        viewModelScope.launch { repository.setFavorite(song.songId, !song.isFavorite) }
+        viewModelScope.launch {
+            if (song.songId < 0L) {
+                val remote = cloudSongForPlayerId(song.songId)
+                if (remote != null) {
+                    val saved = songs.value.firstOrNull {
+                        it.title.equals(remote.title, true) && it.artistName.equals(remote.artistName, true)
+                    }
+                    if (saved != null) repository.setFavorite(saved.songId, !saved.isFavorite)
+                    else ensureCloudSongDownloaded(remote).let { repository.setFavorite(it.songId, true) }
+                }
+            } else repository.setFavorite(song.songId, !song.isFavorite)
+        }
     }
 
     fun addSongToPlaylist(playlistId: Long, songId: Long) {
