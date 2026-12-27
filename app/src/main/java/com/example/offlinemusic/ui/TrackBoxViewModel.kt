@@ -276,9 +276,46 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun canDownloadSong(song: SongEntity): Boolean {
+        val external = externalPlayerTracks[song.songId]
+        if (external != null) return external.downloadAllowed && !external.live
+        return cloudPlayerIds.containsKey(song.songId)
+    }
+
     fun downloadCurrentCloudSong(song: SongEntity) {
-        val cloudId = cloudPlayerIds[song.songId] ?: return
-        _cloudSongs.value.firstOrNull { it.id == cloudId }?.let(::downloadCloudSong)
+        val cloudId = cloudPlayerIds[song.songId]
+        if (cloudId != null) {
+            _cloudSongs.value.firstOrNull { it.id == cloudId }?.let(::downloadCloudSong)
+            return
+        }
+        val external = externalPlayerTracks[song.songId] ?: return
+        if (!external.downloadAllowed || external.live) {
+            _message.value = "Этот источник не разрешает скачивание"
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val library = cloudCatalogAccount()
+                database.songDao().findByTitleAndArtist(library.artistId, external.title, external.artist)?.let { return@runCatching it }
+                val safeId = external.id.hashCode().toUInt().toString()
+                val audioFile = File(getApplication<Application>().filesDir, "tracks/external_$safeId.audio")
+                audioFile.parentFile?.mkdirs()
+                withContext(Dispatchers.IO) { cloud.download(external.streamUrl, audioFile) }
+                val coverFile = external.coverUrl?.let { url ->
+                    File(getApplication<Application>().filesDir, "covers/external_$safeId.jpg").also { file ->
+                        file.parentFile?.mkdirs()
+                        withContext(Dispatchers.IO) { cloud.download(url, file) }
+                    }
+                }
+                val id = database.songDao().insert(SongEntity(
+                    ownerArtistId = library.artistId, title = external.title, artistName = external.artist,
+                    audioPath = audioFile.absolutePath, coverPath = coverFile?.absolutePath,
+                    genre = _waveGenre.value ?: "Другое"
+                ))
+                database.songDao().findById(id) ?: error("Не удалось сохранить внешний трек")
+            }.onSuccess { _message.value = "Трек сохранён в офлайн" }
+                .onFailure { _message.value = it.message ?: "Не удалось скачать внешний трек" }
+        }
     }
 
     private suspend fun ensureCloudSongDownloaded(song: CloudSong): SongEntity {
