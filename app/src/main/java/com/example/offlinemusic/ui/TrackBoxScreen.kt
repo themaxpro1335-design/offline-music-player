@@ -85,6 +85,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     val playbackState by vm.playbackState.collectAsStateWithLifecycle()
     val waveGenre by vm.waveGenre.collectAsStateWithLifecycle()
     val waveOfflineOnly by vm.waveOfflineOnly.collectAsStateWithLifecycle()
+    val waveOfflineStatus by vm.waveOfflineStatus.collectAsStateWithLifecycle()
     val russianBoyRelease by vm.russianBoyRelease.collectAsStateWithLifecycle()
     val hasUnplayedRussianBoyRelease by vm.hasUnplayedRussianBoyRelease.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf("Главная") }
@@ -128,7 +129,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                 positionMs = playbackState.positionMs,
                 durationMs = playbackState.durationMs,
                 onDownload = { vm.downloadCurrentCloudSong(selectedSong!!) },
-                canDownload = selectedSong!!.audioPath.startsWith("https://") || selectedSong!!.audioPath.startsWith("http://")
+                canDownload = vm.canDownloadSong(selectedSong!!)
             )
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
@@ -144,6 +145,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onWave = { vm.playWave(waveGenre, waveOfflineOnly, true) },
                         waveGenre = waveGenre,
                         waveOfflineOnly = waveOfflineOnly,
+                        offlineMode = waveOfflineStatus,
                         currentSong = selectedSong,
                         playing = playbackState.isPlaying,
                         onToggleWave = {
@@ -363,6 +365,7 @@ private fun HomeScreen(
     onWave: () -> Unit,
     waveGenre: String?,
     waveOfflineOnly: Boolean,
+    offlineMode: Boolean,
     currentSong: SongEntity?,
     playing: Boolean,
     onToggleWave: () -> Unit,
@@ -423,6 +426,7 @@ private fun HomeScreen(
 @Composable
 private fun MyWaveCard(
     genre: String?,
+    offlineMode: Boolean,
     currentSong: SongEntity?,
     playing: Boolean,
     onPlayPause: () -> Unit,
@@ -444,6 +448,7 @@ private fun MyWaveCard(
             .padding(horizontal = 13.dp, vertical = 13.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (offlineMode) Text("Офлайн-режим • Играем скачанное", color = Ice, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Text(genre ?: "Все жанры", color = Ice, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             if (genre != null) {
