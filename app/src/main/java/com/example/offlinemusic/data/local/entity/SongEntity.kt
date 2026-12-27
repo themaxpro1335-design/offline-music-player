@@ -25,5 +25,6 @@ data class SongEntity(
     val coverPath: String? = null,
     val albumId: Long? = null,
     val isFavorite: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val genre: String = "Другое"
 )
