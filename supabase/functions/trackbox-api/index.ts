@@ -157,13 +157,47 @@ Deno.serve(async (req: Request) => {
 
     if (action === "catalog") {
       const [songs, albums] = await Promise.all([
-        rest("/rest/v1/songs?select=id,artist_id,album_id,title,lyrics,is_reupload,original_author,audio_path,cover_path,created_at,artists(performer_name,nickname)&is_published=eq.true&album_id=is.null&order=created_at.desc"),
-        rest("/rest/v1/albums?select=id,artist_id,title,cover_path,created_at,artists(performer_name,nickname)&is_published=eq.true&order=created_at.desc"),
+        rest("/rest/v1/songs?select=id,artist_id,album_id,title,lyrics,is_reupload,original_author,audio_path,cover_path,created_at,artists(performer_name,nickname,avatar_path)&is_published=eq.true&album_id=is.null&order=created_at.desc"),
+        rest("/rest/v1/albums?select=id,artist_id,title,cover_path,created_at,artists(performer_name,nickname,avatar_path)&is_published=eq.true&order=created_at.desc"),
       ]);
       return response({ songs, albums });
     }
 
     const artist = await requireArtist(req);
+    if (action === "artist_profile") {
+      const rows = await rest("/rest/v1/artists?select=id,performer_name,nickname,avatar_path&id=eq." + encodeURIComponent(artist.id));
+      if (!Array.isArray(rows) || rows.length === 0) return response({ error: "Профиль исполнителя не найден" }, 404);
+      return response({ artist: rows[0] });
+    }
+    if (action === "create_avatar_upload") {
+      const path = "avatars/" + artist.id + "/" + crypto.randomUUID() + "-avatar.jpg";
+      const { data, error } = await supabase.storage.from("covers").createSignedUploadUrl(path, { upsert: false });
+      if (error) throw new Error("Storage createSignedUploadUrl (covers/avatars): " + error.message);
+      const token = String(data.token ?? "");
+      if (!token) throw new Error("Storage не вернул токен загрузки аватарки");
+      const encodedPath = path.split("/").map(part => encodeURIComponent(part)).join("/");
+      const uploadUrl = URL.replace(/\/+$/, "") + "/storage/v1/object/upload/sign/covers/" + encodedPath + "?token=" + encodeURIComponent(token);
+      return response({ path, token, uploadUrl, contentType: "image/jpeg" });
+    }
+    if (action === "set_avatar") {
+      const path = String(input.avatarPath ?? "");
+      if (!path.startsWith("avatars/" + artist.id + "/") || path.split("/").some(part => !part || part === "." || part === "..")) {
+        return response({ error: "Некорректный путь аватарки" }, 400);
+      }
+      const oldRows = await rest("/rest/v1/artists?select=avatar_path&id=eq." + encodeURIComponent(artist.id));
+      await rest("/rest/v1/artists?id=eq." + encodeURIComponent(artist.id), {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ avatar_path: path })
+      });
+      const previous = Array.isArray(oldRows) ? String(oldRows[0]?.avatar_path ?? "") : "";
+      if (previous.startsWith("avatars/" + artist.id + "/") && previous !== path) {
+        try { await removeStorageObjects("covers", [previous]); } catch (e) {
+          console.warn("[trackbox-api] old avatar cleanup failed", String(e));
+        }
+      }
+      return response({ ok: true, avatar_path: path });
+    }
     if (action === "logout") {
       const token = req.headers.get("x-trackbox-session")!;
       await rest("/rest/v1/rpc/trackbox_delete_session", { method: "POST", body: JSON.stringify({ p_token_hash: await sha256(token) }) });
@@ -233,18 +267,29 @@ Deno.serve(async (req: Request) => {
       const title = String(input.title ?? "").trim();
       const coverPath = input.coverPath ? String(input.coverPath) : null;
       const tracks = Array.isArray(input.tracks) ? input.tracks : [];
-      if (!title || title.length > 120 || tracks.length < 1 || tracks.length > 40) return response({ error: "Проверь название и количество треков (1–40)" }, 400);
+      if (!title || title.length > 120 || tracks.length < 1 || tracks.length > 40) {
+        return response({ error: "Проверь название и количество треков (1–40)" }, 400);
+      }
       if (coverPath && !coverPath.startsWith(artist.id + "/")) return response({ error: "Некорректная обложка" }, 400);
-      for (const t of tracks) if (!String(t.audioPath ?? "").startsWith(artist.id + "/") || !String(t.title ?? "").trim() || (Boolean(t.isReupload) && !String(t.originalAuthor ?? "").trim())) return response({ error: "Некорректный трек альбома или не указан оригинальный автор" }, 400);
-      const albums = await rest("/rest/v1/albums", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ artist_id: artist.id, title, cover_path: coverPath, is_published: true }) });
-      const album = albums[0];
-      const rows = tracks.map((t: Record<string, unknown>) => ({
-        artist_id: artist.id, album_id: album.id, title: String(t.title).trim().slice(0, 120),
-        lyrics: String(t.lyrics ?? "").slice(0, 12000) || null, audio_path: String(t.audioPath),
-        is_reupload: Boolean(t.isReupload), original_author: String(t.originalAuthor ?? "").slice(0, 120) || null,
-        cover_path: coverPath, is_published: true,
+      for (const t of tracks) {
+        if (!String(t.audioPath ?? "").startsWith(artist.id + "/") ||
+            !String(t.title ?? "").trim() ||
+            (Boolean(t.isReupload) && !String(t.originalAuthor ?? "").trim())) {
+          return response({ error: "Некорректный трек альбома или не указан оригинальный автор" }, 400);
+        }
+      }
+      const album = await rest("/rest/v1/rpc/trackbox_publish_album", {
+        method: "POST",
+        body: JSON.stringify({
+          p_artist_id: artist.id,
+          p_title: title,
+          p_cover_path: coverPath,
+          p_tracks: tracks
+        })
+      });
+      console.log("[trackbox-api] album published", JSON.stringify({
+        requestId, albumId: album?.id, artistId: artist.id, trackCount: tracks.length
       }));
-      await rest("/rest/v1/songs", { method: "POST", body: JSON.stringify(rows) });
       return response(album);
     }
     return response({ error: "Неизвестная команда" }, 400);
