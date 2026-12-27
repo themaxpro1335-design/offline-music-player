@@ -9,6 +9,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 data class CloudArtist(val id: String, val performerName: String, val nickname: String, val session: String)
+data class ExternalTrack(val id: String, val provider: String, val title: String, val artist: String, val streamUrl: String, val coverUrl: String?, val durationMs: Long, val downloadAllowed: Boolean, val license: String?, val live: Boolean)
 data class CloudArtistProfile(val performerName: String, val nickname: String, val avatarPath: String?)
 data class CloudPublication(val id: String, val title: String, val isAlbum: Boolean, val coverPath: String? = null, val genre: String = "Другое")
 data class CloudAlbumTrackCover(val id: String, val title: String, val coverPath: String?)
@@ -143,6 +144,33 @@ class TrackBoxCloudApi {
             }
         }
         return songs to albums
+    }
+
+
+    fun externalSearch(query: String, genre: String?): Pair<List<ExternalTrack>, List<ExternalTrack>> {
+        val values = JSONObject().put("query", query).put("genre", genre)
+        val result = request("external_search", values)
+        fun parse(array: JSONArray?): List<ExternalTrack> = buildList {
+            val rows = array ?: JSONArray()
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val stream = row.optString("streamUrl")
+                if (!stream.startsWith("https://")) continue
+                add(ExternalTrack(
+                    id = row.optString("id"),
+                    provider = row.optString("provider"),
+                    title = row.optString("title", "Без названия"),
+                    artist = row.optString("artist", "Неизвестный исполнитель"),
+                    streamUrl = stream,
+                    coverUrl = row.optString("coverUrl").takeIf { it.startsWith("https://") },
+                    durationMs = row.optLong("durationMs", 0L),
+                    downloadAllowed = row.optBoolean("downloadAllowed", false),
+                    license = row.optString("license").takeIf { it.isNotBlank() },
+                    live = row.optBoolean("live", false)
+                ))
+            }
+        }
+        return parse(result.optJSONArray("tracks")) to parse(result.optJSONArray("stations"))
     }
 
     private fun parseCreatedAt(value: String): Long {
