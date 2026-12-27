@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -19,6 +20,48 @@ class LocalMediaStorage(context: Context) {
     fun copyAudio(uri: Uri): String = copy(uri, tracks, "audio")
     fun copyCover(uri: Uri): String = copyImage(uri, 1024, "cover")
     fun copyAvatar(uri: Uri): String = copyImage(uri, 512, "avatar")
+    fun extractEmbeddedCover(audioPath: String): String? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(audioPath)
+            val picture = retriever.embeddedPicture ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(picture, 0, picture.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 1024 && bounds.outHeight / (sample * 2) >= 1024) sample *= 2
+            val bitmap = BitmapFactory.decodeByteArray(
+                picture, 0, picture.size,
+                BitmapFactory.Options().apply { inSampleSize = sample }
+            ) ?: return null
+            val ratio = minOf(1f, 1024f / maxOf(bitmap.width, bitmap.height))
+            val scaled = if (ratio < 1f) Bitmap.createScaledBitmap(
+                bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                (bitmap.height * ratio).toInt().coerceAtLeast(1), true
+            ) else bitmap
+            if (!covers.exists() && !covers.mkdirs()) throw IOException("Не удалось создать папку обложек")
+            val target = File(covers, "embedded_" + UUID.randomUUID() + ".jpg")
+            try {
+                target.outputStream().use { output ->
+                    if (!scaled.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
+                        throw IOException("Не удалось сохранить встроенную обложку")
+                    }
+                }
+                target.absolutePath
+            } catch (error: Exception) {
+                target.delete()
+                throw error
+            } finally {
+                if (scaled !== bitmap) scaled.recycle()
+                bitmap.recycle()
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
 
     private fun copyImage(uri: Uri, maxDimension: Int, prefix: String): String {
         if (!covers.exists() && !covers.mkdirs()) throw IOException("Не удалось создать папку для изображений")
