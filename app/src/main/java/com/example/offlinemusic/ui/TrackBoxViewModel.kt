@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
+val TrackBoxGenres = listOf("Шансон", "Поп", "Рэп / Хип-хоп", "Рок", "Электроника", "Фонк", "Лирика", "Дворовая", "Инструментал", "Другое")
+
 data class CloudRelease(
     val id: String,
     val title: String,
@@ -60,6 +62,10 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     private val _myPublications = MutableStateFlow<List<CloudPublication>>(emptyList())
     val myPublications: StateFlow<List<CloudPublication>> = _myPublications.asStateFlow()
     private val _albumCoverEditor = MutableStateFlow<CloudAlbumCoverEditor?>(null)
+    private val _waveGenre = MutableStateFlow<String?>(null)
+    val waveGenre: StateFlow<String?> = _waveGenre.asStateFlow()
+    private val _waveOfflineOnly = MutableStateFlow(false)
+    val waveOfflineOnly: StateFlow<Boolean> = _waveOfflineOnly.asStateFlow()
     val albumCoverEditor: StateFlow<CloudAlbumCoverEditor?> = _albumCoverEditor.asStateFlow()
 
     private val _russianBoyRelease = MutableStateFlow<CloudRelease?>(null)
@@ -223,7 +229,8 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             lyrics = song.lyrics,
             isCoverOrReupload = song.isReupload,
             originalAuthorName = song.originalAuthor,
-            coverPath = song.coverPath?.let { cloud.publicUrl("covers", it) }
+            coverPath = song.coverPath?.let { cloud.publicUrl("covers", it) },
+            genre = song.genre
         )
     }
 
@@ -275,7 +282,8 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             lyrics = song.lyrics,
             isCoverOrReupload = song.isReupload,
             originalAuthorName = song.originalAuthor,
-            coverPath = coverFile?.absolutePath
+            coverPath = coverFile?.absolutePath,
+            genre = song.genre
         ))
         return database.songDao().findById(id) ?: error("Не удалось сохранить песню")
     }
@@ -420,10 +428,46 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun playMyWave() {
+    fun playMyWave() = playWave(_waveGenre.value, _waveOfflineOnly.value, true)
+
+    fun playWave(genre: String?, offlineOnly: Boolean, reshuffle: Boolean = true) {
         viewModelScope.launch {
-            runCatching { playback.playQueue(songs.value.shuffled(), shuffle = true) }
-                .onFailure { _message.value = it.message ?: "Не удалось запустить Мою волну" }
+            _waveGenre.value = genre
+            _waveOfflineOnly.value = offlineOnly
+            runCatching {
+                if (!offlineOnly && _cloudSongs.value.isEmpty()) {
+                    val catalog = withContext(Dispatchers.IO) { cloud.catalog() }
+                    _cloudSongs.value = catalog.first
+                    _cloudAlbums.value = catalog.second
+                }
+                val local = songs.value.filter { genre == null || it.genre.equals(genre, true) }
+                val remote = if (offlineOnly) emptyList() else _cloudSongs.value
+                    .filter { it.albumId == null || true }
+                    .filter { genre == null || it.genre.equals(genre, true) }
+                    .filterNot { cloudSong -> local.any { it.title.equals(cloudSong.title, true) && it.artistName.equals(cloudSong.artistName, true) } }
+                    .map(::asCloudPlayerSong)
+                val queue = (local + remote).distinctBy { it.songId }
+                check(queue.isNotEmpty()) { if (genre == null) "Пока нет доступных песен" else "В жанре «$genre» пока нет песен" }
+                playback.playQueue(queue.shuffled(), shuffle = true)
+            }.onFailure { _message.value = it.message ?: "Не удалось запустить Мою волну" }
+        }
+    }
+
+    fun resetWave() {
+        _waveGenre.value = null
+        playWave(null, _waveOfflineOnly.value, true)
+    }
+
+    fun updatePublicationGenre(publication: CloudPublication, genre: String) {
+        viewModelScope.launch {
+            val token = session.value.cloudToken ?: run { _message.value = "Войди в аккаунт исполнителя заново"; return@launch }
+            runCatching { withContext(Dispatchers.IO) { cloud.updatePublicationGenre(publication.id, publication.isAlbum, genre, token) } }
+                .onSuccess {
+                    _message.value = "Жанр публикации изменён"
+                    loadMyPublications()
+                    refreshCloudCatalog()
+                }
+                .onFailure { _message.value = it.message ?: "Не удалось изменить жанр" }
         }
     }
 
