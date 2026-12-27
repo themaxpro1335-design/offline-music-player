@@ -50,7 +50,6 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     private val database = com.example.offlinemusic.data.local.TrackBoxDatabase.getInstance(application)
     private val playback = PlaybackManager(application)
     val playbackState = playback.state
-    init { runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) } }
 
     val session = repository.session.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionData())
     val songs = repository.allSongs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -89,6 +88,7 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             if (waveActive && !_waveOfflineOnly.value) viewModelScope.launch { playWaveInternal(_waveGenre.value, false) }
         }
     }
+    init { runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) } }
 
     private val _russianBoyRelease = MutableStateFlow<CloudRelease?>(null)
     val russianBoyRelease: StateFlow<CloudRelease?> = _russianBoyRelease.asStateFlow()
