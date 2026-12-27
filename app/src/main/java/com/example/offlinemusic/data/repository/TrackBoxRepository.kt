@@ -146,16 +146,26 @@ class TrackBoxRepository(context: Context) {
                 val title = rows.getString(titleColumn)?.takeIf { it.isNotBlank() } ?: "Без названия"
                 val artist = rows.getString(artistColumn)?.takeIf { it.isNotBlank() && it != "<unknown>" }
                     ?: "Неизвестный исполнитель"
-                if (songs.findByTitleAndArtist(localAccount.artistId, title, artist) == null) {
+                val existing = songs.findByTitleAndArtist(localAccount.artistId, title, artist)
+                if (existing != null) {
+                    // A rescan also backfills missing artwork for tracks already stored in Room.
+                    if (existing.coverPath.isNullOrBlank()) {
+                        storage.extractEmbeddedCover(existing.audioPath)?.let { cover ->
+                            songs.update(existing.copy(coverPath = cover))
+                        }
+                    }
+                } else {
                     val uri = ContentUris.withAppendedId(collection, mediaId)
                     val path = storage.copyAudio(uri)
                     try {
+                        val embeddedCover = storage.extractEmbeddedCover(path)
                         songs.insert(
                             SongEntity(
                                 ownerArtistId = localAccount.artistId,
                                 title = title,
                                 artistName = artist,
-                                audioPath = path
+                                audioPath = path,
+                                coverPath = embeddedCover
                             )
                         )
                         added++
