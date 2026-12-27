@@ -157,7 +157,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "catalog") {
       const [songs, albums] = await Promise.all([
-        rest("/rest/v1/songs?select=id,artist_id,album_id,title,lyrics,is_reupload,original_author,audio_path,cover_path,created_at,artists(performer_name,nickname,avatar_path)&is_published=eq.true&album_id=is.null&order=created_at.desc"),
+        rest("/rest/v1/songs?select=id,artist_id,album_id,title,lyrics,is_reupload,original_author,audio_path,cover_path,created_at,artists(performer_name,nickname,avatar_path)&is_published=eq.true&order=created_at.desc"),
         rest("/rest/v1/albums?select=id,artist_id,title,cover_path,created_at,artists(performer_name,nickname,avatar_path)&is_published=eq.true&order=created_at.desc"),
       ]);
       return response({ songs, albums });
