@@ -661,6 +661,26 @@ private fun BottomNavigation(selected: String, newReleaseBadge: Boolean, onSelec
 }
 
 @Composable
+private fun ArtistMiniAvatar(path: String?, label: String, api: TrackBoxCloudApi) {
+    Box(
+        Modifier.size(24.dp).clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Ice, Color(0xFF8A5A00)))),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!path.isNullOrBlank()) {
+            AsyncImage(
+                model = api.publicUrl("covers", path),
+                contentDescription = "Аватар исполнителя",
+                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+            )
+        } else {
+            Text(label.firstOrNull()?.uppercaseChar()?.toString() ?: "♪", color = Night, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
 private fun CloudCatalogScreen(
     songs: List<CloudSong>,
     albums: List<CloudAlbum>,
@@ -685,7 +705,10 @@ private fun CloudCatalogScreen(
                             if (album.coverPath != null) AsyncImage(api.publicUrl("covers", album.coverPath), null, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                             else Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF3A2B0D),Color(0xFF17140D)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.Album, null, tint = Ice, modifier = Modifier.size(34.dp)) }
                             Text(album.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
-                            Text(album.artistName, color = Muted, fontSize = 10.sp, maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ArtistMiniAvatar(album.avatarPath, album.artistNickname.ifBlank { album.artistName }, api)
+                                Text(album.artistName, color = Muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
+                            }
                         }
                     }
                 }
@@ -706,7 +729,10 @@ private fun CloudCatalogScreen(
                         else Box(Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF3A2B0D),Color(0xFF17140D)))), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Ice, modifier = Modifier.size(27.dp)) }
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                             Text(song.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(song.artistName, color = Muted, fontSize = 11.sp, maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ArtistMiniAvatar(song.avatarPath, song.artistNickname.ifBlank { song.artistName }, api)
+                                Text(song.artistName, color = Muted, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
+                            }
                             if (song.isReupload && !song.originalAuthor.isNullOrBlank()) Text("Оригинал: ${song.originalAuthor}", color = Ice, fontSize = 9.sp, maxLines = 1)
                         }
                         FilledTonalButton(onClick = { onDownload(song) }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFF332A16), contentColor = Ice), contentPadding = PaddingValues(horizontal = 9.dp, vertical = 7.dp)) {
@@ -769,21 +795,78 @@ private fun ProfileScreen(
     var uploadSong by remember { mutableStateOf(false) }
     var uploadAlbum by remember { mutableStateOf(false) }
     val performerName by vm.performerName.collectAsStateWithLifecycle()
+    val avatarPath by vm.avatarPath.collectAsStateWithLifecycle()
+    val uploadProgress by vm.uploadProgress.collectAsStateWithLifecycle()
+    val cloudApi = remember { TrackBoxCloudApi() }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.updateAvatar(uri)
+    }
     val myPublications by vm.myPublications.collectAsStateWithLifecycle()
     var publicationToDelete by remember { mutableStateOf<CloudPublication?>(null) }
     LaunchedEffect(sessionId) {
         vm.loadPerformerName(sessionId)
         vm.loadMyPublications()
+        if (sessionId != null) vm.loadArtistProfile()
     }
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item { Text("Профиль", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+            if (uploadProgress != null) {
+                item {
+                    Surface(
+                        color = Panel,
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, GoldLine),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Ice, strokeWidth = 2.dp)
+                                Text(uploadProgress.orEmpty(), color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 10.dp))
+                            }
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                                color = Ice,
+                                trackColor = Color(0x553A3425)
+                            )
+                        }
+                    }
+                }
+            }
             item {
                 Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Ice, Blue))), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(38.dp))
+                        Box(Modifier.size(86.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.fillMaxSize().clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(Ice, Color(0xFF8A5A00)))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (!avatarPath.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = cloudApi.publicUrl("covers", avatarPath!!),
+                                        contentDescription = "Аватар исполнителя",
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                } else {
+                                    Text(
+                                        nickname.firstOrNull()?.uppercaseChar()?.toString() ?: "T",
+                                        color = Night, fontSize = 34.sp, fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (sessionId != null) {
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd).size(29.dp).clip(CircleShape)
+                                        .background(Color(0xFF24211A))
+                                        .clickable { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.CameraAlt, "Изменить аватар", tint = Ice, modifier = Modifier.size(17.dp))
+                                }
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(if (sessionId != null) performerName ?: nickname else "Мой ТрекБокс", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
