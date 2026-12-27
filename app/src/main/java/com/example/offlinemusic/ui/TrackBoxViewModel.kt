@@ -284,6 +284,25 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun downloadCloudAlbum(album: CloudAlbum) {
+        viewModelScope.launch {
+            val tracks = _cloudSongs.value
+                .filter { it.albumId == album.id }
+                .sortedBy { it.createdAtMillis }
+            if (tracks.isEmpty()) {
+                _message.value = "В альбоме пока нет доступных треков"
+                return@launch
+            }
+            runCatching {
+                tracks.forEach { ensureCloudSongDownloaded(it) }
+            }.onSuccess {
+                _message.value = "Альбом «${album.title}» скачан: ${tracks.size} треков"
+            }.onFailure { error ->
+                _message.value = error.message ?: "Не удалось скачать весь альбом"
+            }
+        }
+    }
+
     fun loadMyPublications() {
         viewModelScope.launch {
             val token = session.value.cloudToken
