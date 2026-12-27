@@ -411,7 +411,8 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     fun toggleFavorite(song: SongEntity) {
         viewModelScope.launch {
             if (song.songId < 0L) {
-                val remote = cloudSongForPlayerId(song.songId)
+                val remoteId = cloudPlayerIds[song.songId]
+                val remote = _cloudSongs.value.firstOrNull { it.id == remoteId }
                 if (remote != null) {
                     val saved = songs.value.firstOrNull {
                         it.title.equals(remote.title, true) && it.artistName.equals(remote.artistName, true)
