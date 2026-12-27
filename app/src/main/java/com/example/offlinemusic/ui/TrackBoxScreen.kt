@@ -393,7 +393,10 @@ private fun HomeScreen(
     onChooseGenre = { showWaveSettings = true },
     onReset = onResetWave,
     onFavorite = onFavoriteWave,
-    isFavorite = favorites.any { it.songId == currentSong?.songId }
+    isFavorite = currentSong != null && favorites.any {
+        it.songId == currentSong.songId ||
+            (it.title.equals(currentSong.title, true) && it.artistName.equals(currentSong.artistName, true))
+    }
    )
   }
   item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Моя музыка",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));Text("Все  ›",color=Ice,modifier=Modifier.clickable(onClick=onAll))} }
