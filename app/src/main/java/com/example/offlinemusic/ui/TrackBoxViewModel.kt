@@ -436,9 +436,12 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             _waveOfflineOnly.value = offlineOnly
             runCatching {
                 if (!offlineOnly && _cloudSongs.value.isEmpty()) {
-                    val catalog = withContext(Dispatchers.IO) { cloud.catalog() }
-                    _cloudSongs.value = catalog.first
-                    _cloudAlbums.value = catalog.second
+                    runCatching { withContext(Dispatchers.IO) { cloud.catalog() } }
+                        .onSuccess { catalog ->
+                            _cloudSongs.value = catalog.first
+                            _cloudAlbums.value = catalog.second
+                        }
+                        .onFailure { if (songs.value.isEmpty()) throw it }
                 }
                 val local = songs.value.filter { genre == null || it.genre.equals(genre, true) }
                 val remote = if (offlineOnly) emptyList() else _cloudSongs.value
