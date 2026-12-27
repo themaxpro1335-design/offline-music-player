@@ -47,6 +47,8 @@ import com.example.offlinemusic.data.local.entity.SongEntity
 import com.example.offlinemusic.data.cloud.CloudSong
 import com.example.offlinemusic.data.cloud.CloudAlbum
 import com.example.offlinemusic.data.cloud.CloudPublication
+import com.example.offlinemusic.data.cloud.CloudAlbumCoverEditor
+import com.example.offlinemusic.data.cloud.CloudAlbumTrackCover
 import com.example.offlinemusic.data.cloud.TrackBoxCloudApi
 import com.example.offlinemusic.data.repository.AlbumDraft
 import com.example.offlinemusic.data.repository.AlbumTrackDraft
@@ -976,6 +978,8 @@ private fun ProfileScreen(
         if (uri != null) vm.updateAvatar(uri)
     }
     val myPublications by vm.myPublications.collectAsStateWithLifecycle()
+    val albumCoverEditor by vm.albumCoverEditor.collectAsStateWithLifecycle()
+    var selectedAlbumTrackCovers by remember(albumCoverEditor?.id) { mutableStateOf<Map<String, Uri>>(emptyMap()) }
     var publicationToDelete by remember { mutableStateOf<CloudPublication?>(null) }
     LaunchedEffect(sessionId) {
         vm.loadPerformerName(sessionId)
@@ -1108,6 +1112,11 @@ private fun ProfileScreen(
                                         Text(publication.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(if (publication.isAlbum) "Альбом" else "Песня", color = Muted, fontSize = 10.sp)
                                     }
+                                    if (publication.isAlbum) {
+                                        IconButton(onClick = { vm.loadAlbumCoverEditor(publication.id) }) {
+                                            Icon(Icons.Default.Edit, "Изменить обложки треков", tint = Ice)
+                                        }
+                                    }
                                     IconButton(onClick = { publicationToDelete = publication }) { Icon(Icons.Default.Delete, "Удалить публикацию", tint = Color(0xFFFF7777)) }
                                 }
                             }
@@ -1135,6 +1144,16 @@ private fun ProfileScreen(
         confirmButton = { TextButton(onClick = { val item = publicationToDelete!!; publicationToDelete = null; vm.deleteCloudPublication(item) }) { Text("Удалить", color = Color(0xFFFF7777)) } },
         dismissButton = { TextButton(onClick = { publicationToDelete = null }) { Text("Отмена") } }
     )
+    albumCoverEditor?.let { editor ->
+        AlbumCoverEditDialog(
+            editor = editor,
+            cloudApi = cloudApi,
+            selectedCovers = selectedAlbumTrackCovers,
+            onSelectCover = { songId, uri -> selectedAlbumTrackCovers = selectedAlbumTrackCovers + (songId to uri) },
+            onSave = { vm.saveAlbumTrackCovers(editor.id, selectedAlbumTrackCovers) },
+            onClose = vm::closeAlbumCoverEditor
+        )
+    }
     if (uploadSong && sessionId != null) SongUploadDialog(sessionId, vm) { uploadSong = false }
     if (uploadAlbum && sessionId != null) AlbumUploadDialog(sessionId, nickname, vm) { uploadAlbum = false }
 }
@@ -1218,7 +1237,7 @@ private fun formatDuration(milliseconds: Long): String {
     return (totalSeconds / 60L).toString() + ":" + (totalSeconds % 60L).toString().padStart(2, '0')
 }
 
-private data class AlbumTrackForm(val audio: Uri? = null, val title: String = "", val lyrics: String = "")
+private data class AlbumTrackForm(val audio: Uri? = null, val title: String = "", val lyrics: String = "", val cover: Uri? = null)
 
 @Composable
 private fun AlbumUploadDialog(artistId: Long, nickname: String, vm: TrackBoxViewModel, onClose: () -> Unit) {
@@ -1240,15 +1259,13 @@ private fun AlbumUploadDialog(artistId: Long, nickname: String, vm: TrackBoxView
                 OutlinedTextField(artist, { artist = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Исполнитель") })
                 CoverPickerCard(cover = cover, onPick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                 tracks.forEachIndexed { index, track ->
-                    Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                        Column(Modifier.padding(9.dp)) {
-                            Text("Трек " + (index + 1), color = Ice, fontWeight = FontWeight.Bold)
-                            OutlinedButton(onClick = { pickIndex = index; audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (track.audio == null) "Выбрать аудио" else "Аудио выбрано")
-                            }
-                            OutlinedTextField(track.title, { tracks[index] = track.copy(title = it) }, modifier = Modifier.fillMaxWidth(), label = { Text("Название песни") })
-                            OutlinedTextField(track.lyrics, { tracks[index] = track.copy(lyrics = it) }, modifier = Modifier.fillMaxWidth(), label = { Text("Текст песни") }, minLines = 2)
-                        }
+                    key(index) {
+                        AlbumTrackFormCard(
+                            index = index,
+                            track = track,
+                            onPickAudio = { pickIndex = index; audioPicker.launch(arrayOf("audio/*")) },
+                            onChange = { tracks[index] = it }
+                        )
                     }
                 }
                 TextButton(onClick = { tracks.add(AlbumTrackForm()) }) { Icon(Icons.Default.Add, null); Text("Добавить трек в альбом") }
@@ -1257,13 +1274,140 @@ private fun AlbumUploadDialog(artistId: Long, nickname: String, vm: TrackBoxView
         confirmButton = {
             TextButton(onClick = {
                 if (albumTitle.isNotBlank() && tracks.isNotEmpty() && tracks.all { it.audio != null && it.title.isNotBlank() }) {
-                    vm.addAlbum(artistId, AlbumDraft(albumTitle, artist, cover, tracks.map { AlbumTrackDraft(it.title, it.audio!!, it.lyrics) }))
+                    vm.addAlbum(artistId, AlbumDraft(albumTitle, artist, cover, tracks.map { AlbumTrackDraft(it.title, it.audio!!, it.lyrics, coverUri = it.cover) }))
                     onClose()
                 }
             }) { Text("Опубликовать альбом", color = Ice) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Отмена") } }
     )
+}
+
+@Composable
+private fun AlbumTrackFormCard(
+    index: Int,
+    track: AlbumTrackForm,
+    onPickAudio: () -> Unit,
+    onChange: (AlbumTrackForm) -> Unit
+) {
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onChange(track.copy(cover = uri))
+    }
+    Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Column(Modifier.padding(9.dp)) {
+            Text("Трек " + (index + 1), color = Ice, fontWeight = FontWeight.Bold)
+            OutlinedButton(onClick = onPickAudio, modifier = Modifier.fillMaxWidth()) {
+                Text(if (track.audio == null) "Выбрать аудио" else "Аудио выбрано")
+            }
+            OutlinedTextField(track.title, { onChange(track.copy(title = it)) }, modifier = Modifier.fillMaxWidth(), label = { Text("Название песни") })
+            OutlinedTextField(track.lyrics, { onChange(track.copy(lyrics = it)) }, modifier = Modifier.fillMaxWidth(), label = { Text("Текст песни") }, minLines = 2)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (track.cover != null) {
+                    AsyncImage(
+                        model = track.cover,
+                        contentDescription = "Предпросмотр обложки трека",
+                        modifier = Modifier.size(54.dp).clip(RoundedCornerShape(10.dp)),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                } else {
+                    Box(Modifier.size(54.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF28231A)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.MusicNote, null, tint = Muted)
+                    }
+                }
+                OutlinedButton(
+                    onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.padding(start = 10.dp)
+                ) {
+                    Icon(Icons.Default.Image, null)
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (track.cover == null) "Обложка трека" else "Заменить")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumCoverEditDialog(
+    editor: CloudAlbumCoverEditor,
+    cloudApi: TrackBoxCloudApi,
+    selectedCovers: Map<String, Uri>,
+    onSelectCover: (String, Uri) -> Unit,
+    onSave: () -> Unit,
+    onClose: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = {
+            Column {
+                Text("Изменить обложки", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(editor.title, color = Muted, fontSize = 12.sp)
+            }
+        },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 470.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text("Общая обложка альбома", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                if (!editor.coverPath.isNullOrBlank()) {
+                    AsyncImage(
+                        model = cloudApi.publicUrl("covers", editor.coverPath),
+                        contentDescription = "Общая обложка альбома",
+                        modifier = Modifier.fillMaxWidth().height(116.dp).padding(top = 5.dp).clip(RoundedCornerShape(12.dp)),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                }
+                Text("Индивидуальные обложки песен", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 13.dp, bottom = 7.dp))
+                if (editor.tracks.isEmpty()) Text("В альбоме пока нет треков.", color = Muted)
+                editor.tracks.forEach { track ->
+                    AlbumCoverEditTrackRow(
+                        track = track,
+                        fallbackCoverPath = editor.coverPath,
+                        cloudApi = cloudApi,
+                        selectedCover = selectedCovers[track.id],
+                        onSelect = { onSelectCover(track.id, it) }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSave, enabled = selectedCovers.isNotEmpty()) { Text("Сохранить обложки", color = Ice) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Отмена", color = Muted) } }
+    )
+}
+
+@Composable
+private fun AlbumCoverEditTrackRow(
+    track: CloudAlbumTrackCover,
+    fallbackCoverPath: String?,
+    cloudApi: TrackBoxCloudApi,
+    selectedCover: Uri?,
+    onSelect: (Uri) -> Unit
+) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onSelect(uri)
+    }
+    val currentCover: Any? = selectedCover
+        ?: (track.coverPath ?: fallbackCoverPath)?.let { cloudApi.publicUrl("covers", it) }
+    Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp)) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (currentCover != null) {
+                AsyncImage(
+                    model = currentCover,
+                    contentDescription = "Обложка песни ${track.title}",
+                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(9.dp)),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+            } else {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF28231A)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.MusicNote, null, tint = Muted)
+                }
+            }
+            Text(track.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                Icon(Icons.Default.Edit, "Выбрать обложку песни", tint = Ice)
+            }
+        }
+    }
 }
 
 @Composable
