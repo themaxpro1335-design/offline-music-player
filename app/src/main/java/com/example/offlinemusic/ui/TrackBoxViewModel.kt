@@ -223,6 +223,11 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun cloudSongForPlayerId(playerId: Long): SongEntity? {
+        val cloudId = cloudPlayerIds[playerId] ?: return null
+        return _cloudSongs.value.firstOrNull { it.id == cloudId }?.let(::asCloudPlayerSong)
+    }
+
     fun playCloudSong(song: CloudSong) {
         viewModelScope.launch {
             runCatching { playback.playQueue(listOf(asCloudPlayerSong(song))) }
