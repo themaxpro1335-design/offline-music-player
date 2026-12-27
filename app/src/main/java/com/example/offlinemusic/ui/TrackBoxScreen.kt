@@ -110,7 +110,9 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                 onFavorite = { vm.toggleFavorite(selectedSong!!) },
                 isFavorite = favorites.any { it.songId == selectedSong!!.songId },
                 positionMs = playbackState.positionMs,
-                durationMs = playbackState.durationMs
+                durationMs = playbackState.durationMs,
+                onDownload = { vm.downloadCurrentCloudSong(selectedSong!!) },
+                canDownload = selectedSong!!.audioPath.startsWith("https://") || selectedSong!!.audioPath.startsWith("http://")
             )
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
@@ -195,8 +197,8 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                     onPrevious = vm::previousTrack, onNext = vm::nextTrack,
                     onShuffle = { vm.setShuffle(!playbackState.shuffle) }, onRepeat = { vm.setRepeat(!playbackState.repeat) },
                     onFavorite = { vm.toggleFavorite(selectedSong!!) },
-                    onDownload = { vm.downloadCurrentCloudSong(selectedSong!!) },
-                    canDownload = selectedSong!!.audioPath.startsWith("https://") || selectedSong!!.audioPath.startsWith("http://"), onSeek = vm::seekTo
+                    onSeek = vm::seekTo,
+                    onDownload = { vm.downloadCurrentCloudSong(selectedSong!!) }
                 )
                 BottomNavigation(tab, hasUnplayedRussianBoyRelease) { tab = it }
             }
