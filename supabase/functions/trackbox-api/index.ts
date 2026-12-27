@@ -199,22 +199,58 @@ async function searchArchive(query: string) {
   return results.filter(Boolean);
 }
 async function searchRadio(genre: string) {
+  const curatedPromise = rest(
+    "/rest/v1/radio_stations?select=id,station_uuid,name,genre,stream_url,homepage,favicon,country,codec,bitrate,hls,votes,clickcount,source&genre=eq." +
+      encodeURIComponent(genre) + "&is_active=eq.true&lastcheckok=eq.true&order=votes.desc"
+  ).then((rows: Record<string, unknown>[]) =>
+    (Array.isArray(rows) ? rows : []).map(s => ({
+      id: "radio:curated:" + String(s.id ?? s.station_uuid ?? ""),
+      provider: "TrackBox • Radio Browser",
+      title: String(s.name ?? "Радиостанция"),
+      artist: String(s.country ?? "Интернет-радио"),
+      streamUrl: String(s.stream_url ?? ""),
+      coverUrl: String(s.favicon ?? ""),
+      durationMs: 0,
+      downloadAllowed: false,
+      license: "",
+      live: true,
+      hls: Boolean(s.hls),
+      codec: String(s.codec ?? ""),
+      bitrate: Number(s.bitrate ?? 0),
+    })).filter(s => s.streamUrl.startsWith("https://"))
+  );
+
   const tags = RADIO_TAGS[genre] ?? [];
   const attempts = tags.slice(0, 3).map(async tag => {
     const url = "https://de1.api.radio-browser.info/json/stations/search?tag=" +
-      encodeURIComponent(tag) + "&language=Russian&hidebroken=true&limit=8&order=clickcount&reverse=true";
-    const r = await externalFetch(url, { "User-Agent": "TrackBox/2.1 (contact: support@trackbox.app)" });
+      encodeURIComponent(tag) + "&language=Russian&hidebroken=true&is_https=true&limit=8&order=clickcount&reverse=true";
+    const r = await externalFetch(url, { "User-Agent": "TrackBox/2.1 (Android music player)" });
     if (!r.ok) throw new Error("Radio Browser HTTP " + r.status);
     const stations = await r.json();
-    return (Array.isArray(stations) ? stations : []).map((s: Record<string, unknown>) => ({
-      id: "radio:" + String(s.stationuuid ?? ""), provider: "Radio Browser",
-      title: String(s.name ?? "Радиостанция"), artist: String(s.country ?? "Интернет-радио"),
-      streamUrl: String(s.url_resolved ?? s.url ?? ""), coverUrl: String(s.favicon ?? ""),
-      durationMs: 0, downloadAllowed: false, license: "", live: true,
-    })).filter((s: Record<string, unknown>) => String(s.streamUrl).startsWith("http"));
+    return (Array.isArray(stations) ? stations : []).filter((s: Record<string, unknown>) =>
+      s.lastcheckok === true || s.lastcheckok === 1 || s.lastcheckok === "1"
+    ).map((s: Record<string, unknown>) => ({
+      id: "radio:" + String(s.stationuuid ?? ""),
+      provider: "Radio Browser",
+      title: String(s.name ?? "Радиостанция"),
+      artist: String(s.country ?? "Интернет-радио"),
+      streamUrl: String(s.url_resolved ?? s.url ?? ""),
+      coverUrl: String(s.favicon ?? ""),
+      durationMs: 0,
+      downloadAllowed: false,
+      license: "",
+      live: true,
+      hls: Boolean(s.hls),
+      codec: String(s.codec ?? ""),
+      bitrate: Number(s.bitrate ?? 0),
+    })).filter((s: Record<string, unknown>) => String(s.streamUrl).startsWith("https://"));
   });
-  const results = await Promise.allSettled(attempts);
-  return results.flatMap(x => x.status === "fulfilled" ? x.value : []).filter((s, i, a) => a.findIndex(v => v.id === s.id) === i).slice(0, 12);
+  const [curated, ...results] = await Promise.allSettled([curatedPromise, ...attempts]);
+  const curatedRows = curated.status === "fulfilled" ? curated.value : [];
+  const discovered = results.flatMap(x => x.status === "fulfilled" ? x.value : []);
+  return [...curatedRows, ...discovered]
+    .filter((s, i, a) => a.findIndex(v => v.id === s.id) === i)
+    .slice(0, 20);
 }
 
 Deno.serve(async (req: Request) => {
