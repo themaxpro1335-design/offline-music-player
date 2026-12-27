@@ -186,7 +186,7 @@ async function searchArchive(query: string) {
       const name = String(audio.name);
       const meta = metadata?.metadata ?? {};
       const rights = String(meta.licenseurl ?? meta.rights ?? "");
-      const allowed = /creativecommons\.org\/(licenses\/by|licenses\/by-sa|publicdomain|licenses\/zero)|public domain/i.test(rights);
+      const allowed = /creativecommons\.org\/publicdomain|creativecommons\.org\/licenses\/zero|\bcc0\b|public domain/i.test(rights);
       return {
         id: "archive:" + identifier + ":" + name, provider: "Internet Archive",
         title: String(doc.title ?? name), artist: Array.isArray(doc.creator) ? doc.creator.join(", ") : String(doc.creator ?? "Internet Archive"),
@@ -273,7 +273,7 @@ Deno.serve(async (req: Request) => {
       if (!query && !genre) return response({ tracks: [], stations: [] });
       const requests = await Promise.allSettled([
         searchAudius(query || genre),
-        searchArchive(query),
+        searchArchive(query || genre),
         genre ? searchRadio(genre) : Promise.resolve([]),
       ]);
       const tracks = requests.slice(0, 2).flatMap(x => x.status === "fulfilled" ? x.value : []);
