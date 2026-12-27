@@ -442,8 +442,7 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
                 }
                 val local = songs.value.filter { genre == null || it.genre.equals(genre, true) }
                 val remote = if (offlineOnly) emptyList() else _cloudSongs.value
-                    .filter { it.albumId == null || true }
-                    .filter { genre == null || it.genre.equals(genre, true) }
+                                        .filter { genre == null || it.genre.equals(genre, true) }
                     .filterNot { cloudSong -> local.any { it.title.equals(cloudSong.title, true) && it.artistName.equals(cloudSong.artistName, true) } }
                     .map(::asCloudPlayerSong)
                 val queue = (local + remote).distinctBy { it.songId }
