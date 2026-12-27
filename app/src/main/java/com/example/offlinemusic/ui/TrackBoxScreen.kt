@@ -1091,6 +1091,7 @@ private fun ProfileScreen(
     val albumCoverEditor by vm.albumCoverEditor.collectAsStateWithLifecycle()
     var selectedAlbumTrackCovers by remember(albumCoverEditor?.id) { mutableStateOf<Map<String, Uri>>(emptyMap()) }
     var publicationToDelete by remember { mutableStateOf<CloudPublication?>(null) }
+    var publicationToEditGenre by remember { mutableStateOf<CloudPublication?>(null) }
     LaunchedEffect(sessionId) {
         vm.loadPerformerName(sessionId)
         vm.loadMyPublications()
@@ -1220,7 +1221,10 @@ private fun ProfileScreen(
                                     Icon(if (publication.isAlbum) Icons.Default.Album else Icons.Default.MusicNote, null, tint = Ice)
                                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                         Text(publication.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                        Text(if (publication.isAlbum) "Альбом" else "Песня", color = Muted, fontSize = 10.sp)
+                                        Text((if (publication.isAlbum) "Альбом" else "Песня") + " • " + publication.genre, color = Muted, fontSize = 10.sp)
+                                    }
+                                    IconButton(onClick = { publicationToEditGenre = publication }) {
+                                        Icon(Icons.Default.Tune, "Изменить жанр", tint = Ice)
                                     }
                                     if (publication.isAlbum) {
                                         IconButton(onClick = { vm.loadAlbumCoverEditor(publication.id) }) {
@@ -1254,6 +1258,17 @@ private fun ProfileScreen(
         confirmButton = { TextButton(onClick = { val item = publicationToDelete!!; publicationToDelete = null; vm.deleteCloudPublication(item) }) { Text("Удалить", color = Color(0xFFFF7777)) } },
         dismissButton = { TextButton(onClick = { publicationToDelete = null }) { Text("Отмена") } }
     )
+    if (publicationToEditGenre != null) {
+        GenreEditDialog(
+            publication = publicationToEditGenre!!,
+            onClose = { publicationToEditGenre = null },
+            onSave = { genre ->
+                val item = publicationToEditGenre!!
+                publicationToEditGenre = null
+                vm.updatePublicationGenre(item, genre)
+            }
+        )
+    }
     albumCoverEditor?.let { editor ->
         AlbumCoverEditDialog(
             editor = editor,
@@ -1307,6 +1322,7 @@ private fun SongUploadDialog(artistId: Long, vm: TrackBoxViewModel, onClose: () 
     var lyrics by remember { mutableStateOf("") }
     var original by remember { mutableStateOf("") }
     var reupload by remember { mutableStateOf(false) }
+    var genre by remember { mutableStateOf("Другое") }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { audio = it }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { cover = it }
     AlertDialog(
@@ -1319,6 +1335,8 @@ private fun SongUploadDialog(artistId: Long, vm: TrackBoxViewModel, onClose: () 
                 }
                 OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название песни") })
                 OutlinedTextField(lyrics, { lyrics = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Текст песни (необязательно)") }, minLines = 3)
+                Text("Жанр песни", color = Ice, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                GenreChips(genre) { genre = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Авторская", color = Color.White)
                     Spacer(Modifier.width(5.dp))
@@ -1332,7 +1350,7 @@ private fun SongUploadDialog(artistId: Long, vm: TrackBoxViewModel, onClose: () 
         confirmButton = {
             TextButton(onClick = {
                 if (audio != null && title.isNotBlank() && (!reupload || original.isNotBlank())) {
-                    vm.addSong(artistId, SongDraft(title, audio!!, lyrics, reupload, original.takeIf { reupload }, cover))
+                    vm.addSong(artistId, SongDraft(title, audio!!, lyrics, reupload, original.takeIf { reupload }, cover, genre))
                     onClose()
                 }
             }) { Text("Опубликовать", color = Ice) }
@@ -1354,6 +1372,7 @@ private fun AlbumUploadDialog(artistId: Long, nickname: String, vm: TrackBoxView
     var albumTitle by remember { mutableStateOf("") }
     var artist by remember { mutableStateOf(nickname) }
     var cover by remember { mutableStateOf<Uri?>(null) }
+    var genre by remember { mutableStateOf("Другое") }
     val tracks = remember { mutableStateListOf<AlbumTrackForm>() }
     var pickIndex by remember { mutableIntStateOf(-1) }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { cover = it }
@@ -1368,6 +1387,8 @@ private fun AlbumUploadDialog(artistId: Long, nickname: String, vm: TrackBoxView
                 OutlinedTextField(albumTitle, { albumTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название альбома") })
                 OutlinedTextField(artist, { artist = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Исполнитель") })
                 CoverPickerCard(cover = cover, onPick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                Text("Жанр альбома и всех его треков", color = Ice, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                GenreChips(genre) { genre = it }
                 tracks.forEachIndexed { index, track ->
                     key(index) {
                         AlbumTrackFormCard(
@@ -1384,7 +1405,7 @@ private fun AlbumUploadDialog(artistId: Long, nickname: String, vm: TrackBoxView
         confirmButton = {
             TextButton(onClick = {
                 if (albumTitle.isNotBlank() && tracks.isNotEmpty() && tracks.all { it.audio != null && it.title.isNotBlank() }) {
-                    vm.addAlbum(artistId, AlbumDraft(albumTitle, artist, cover, tracks.map { AlbumTrackDraft(it.title, it.audio!!, it.lyrics, coverUri = it.cover) }))
+                    vm.addAlbum(artistId, AlbumDraft(albumTitle, artist, cover, tracks.map { AlbumTrackDraft(it.title, it.audio!!, it.lyrics, coverUri = it.cover) }, genre))
                     onClose()
                 }
             }) { Text("Опубликовать альбом", color = Ice) }
@@ -1518,6 +1539,43 @@ private fun AlbumCoverEditTrackRow(
             }
         }
     }
+}
+
+@Composable
+private fun GenreChips(selected: String, onSelected: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        items(TrackBoxGenres) { genre ->
+            FilterChip(
+                selected = selected == genre,
+                onClick = { onSelected(genre) },
+                label = { Text(genre, fontSize = 11.sp) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Ice, selectedLabelColor = Night)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GenreEditDialog(publication: CloudPublication, onClose: () -> Unit, onSave: (String) -> Unit) {
+    var selected by remember(publication.id) { mutableStateOf(publication.genre) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Жанр публикации", color = Color.White) },
+        text = {
+            Column {
+                Text(publication.title, color = Muted, fontSize = 12.sp)
+                TrackBoxGenres.forEach { genre ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { selected = genre }.padding(vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = selected == genre, onClick = { selected = genre }, colors = RadioButtonDefaults.colors(selectedColor = Ice))
+                        Text(genre, color = Color.White, fontSize = 13.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(selected) }) { Text("Сохранить", color = Ice) } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Отмена", color = Muted) } }
+    )
 }
 
 @Composable
