@@ -386,7 +386,7 @@ Deno.serve(async (req: Request) => {
     const message = e instanceof Error ? e.message : String(e ?? "Внутренняя ошибка");
     const status = /Сессия|Требуется вход/.test(message) ? 401
       : /duplicate key|unique constraint/i.test(message) ? 409
-      : e instanceof SyntaxError ? 400
+      : e instanceof SyntaxError || /Выбран неизвестный жанр/.test(message) ? 400
       : /Supabase REST HTTP|Storage HTTP|Не удалось создать ссылку загрузки/i.test(message) ? 502
       : 500;
     console.error("[trackbox-api] request failed", JSON.stringify({
