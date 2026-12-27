@@ -906,7 +906,7 @@ private fun CloudCatalogScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { onDownloadAlbum(album) }, enabled = albumTracks.isNotEmpty()) {
                         Icon(Icons.Default.Download, null, tint = Ice)
-                        Text("Весь альбом", color = Ice)
+                        Text("Скачать весь альбом", color = Ice)
                     }
                     TextButton(onClick = { selectedAlbum = null }) { Text("Закрыть", color = Muted) }
                 }
