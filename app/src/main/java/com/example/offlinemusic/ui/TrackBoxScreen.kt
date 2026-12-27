@@ -395,6 +395,7 @@ private fun HomeScreen(
   item {
    MyWaveCard(
     genre = waveGenre,
+    offlineMode = offlineMode,
     currentSong = currentSong,
     playing = playing,
     onPlayPause = onToggleWave,
