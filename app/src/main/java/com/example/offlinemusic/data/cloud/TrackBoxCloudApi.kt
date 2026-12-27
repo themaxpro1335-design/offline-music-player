@@ -11,6 +11,13 @@ import java.net.URLEncoder
 data class CloudArtist(val id: String, val performerName: String, val nickname: String, val session: String)
 data class CloudArtistProfile(val performerName: String, val nickname: String, val avatarPath: String?)
 data class CloudPublication(val id: String, val title: String, val isAlbum: Boolean, val coverPath: String? = null)
+data class CloudAlbumTrackCover(val id: String, val title: String, val coverPath: String?)
+data class CloudAlbumCoverEditor(
+    val id: String,
+    val title: String,
+    val coverPath: String?,
+    val tracks: List<CloudAlbumTrackCover>
+)
 data class CloudSong(
     val id: String,
     val title: String,
@@ -289,6 +296,36 @@ class TrackBoxCloudApi {
                 row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" })
         }
         return items
+    }
+
+    fun albumCoverEditor(albumId: String, session: String): CloudAlbumCoverEditor {
+        val result = request("album_cover_editor", JSONObject().put("albumId", albumId), session)
+        val album = result.getJSONObject("album")
+        val rows = result.optJSONArray("tracks") ?: JSONArray()
+        val tracks = buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(CloudAlbumTrackCover(
+                    id = row.getString("id"),
+                    title = row.getString("title"),
+                    coverPath = row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" }
+                ))
+            }
+        }
+        return CloudAlbumCoverEditor(
+            id = album.getString("id"),
+            title = album.getString("title"),
+            coverPath = album.optString("cover_path").takeIf { it.isNotBlank() && it != "null" },
+            tracks = tracks
+        )
+    }
+
+    fun updateAlbumCovers(albumId: String, covers: Map<String, String>, session: String) {
+        val items = JSONArray()
+        covers.forEach { (songId, coverPath) ->
+            items.put(JSONObject().put("songId", songId).put("coverPath", coverPath))
+        }
+        request("update_album_covers", JSONObject().put("albumId", albumId).put("trackCovers", items), session)
     }
 
     fun deleteSong(id: String, session: String): JSONObject =
