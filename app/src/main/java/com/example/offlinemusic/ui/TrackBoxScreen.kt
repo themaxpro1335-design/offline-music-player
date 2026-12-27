@@ -82,6 +82,8 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     val session by vm.session.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val playbackState by vm.playbackState.collectAsStateWithLifecycle()
+    val waveGenre by vm.waveGenre.collectAsStateWithLifecycle()
+    val waveOfflineOnly by vm.waveOfflineOnly.collectAsStateWithLifecycle()
     val russianBoyRelease by vm.russianBoyRelease.collectAsStateWithLifecycle()
     val hasUnplayedRussianBoyRelease by vm.hasUnplayedRussianBoyRelease.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf("Главная") }
@@ -138,12 +140,15 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onAll = { tab = "Все песни" },
                         onFavorites = { tab = "Избранное" },
                         onPlaylist = { tab = "Плейлисты" },
-                        onWave = {
-                            if (songs.isNotEmpty()) {
-                                selectedSong = songs.random()
-                                vm.playMyWave()
-                            }
-                        },
+                        onWave = { vm.playWave(waveGenre, waveOfflineOnly, true) },
+                        waveGenre = waveGenre,
+                        waveOfflineOnly = waveOfflineOnly,
+                        currentSong = selectedSong,
+                        playing = playbackState.isPlaying,
+                        onToggleWave = vm::togglePlayback,
+                        onChooseWave = { genre, offline -> vm.playWave(genre, offline, true) },
+                        onResetWave = vm::resetWave,
+                        onFavoriteWave = { selectedSong?.let(vm::toggleFavorite) },
                         onPlay = { song -> selectedSong = song; vm.playSong(song) },
                         onFavorite = vm::toggleFavorite,
                         onMenu = { overflowSong = it },
@@ -352,6 +357,14 @@ private fun HomeScreen(
     onFavorites: () -> Unit,
     onPlaylist: () -> Unit,
     onWave: () -> Unit,
+    waveGenre: String?,
+    waveOfflineOnly: Boolean,
+    currentSong: SongEntity?,
+    playing: Boolean,
+    onToggleWave: () -> Unit,
+    onChooseWave: (String?, Boolean) -> Unit,
+    onResetWave: () -> Unit,
+    onFavoriteWave: () -> Unit,
     onPlay: (SongEntity) -> Unit,
     onFavorite: (SongEntity) -> Unit,
     onMenu: (SongEntity) -> Unit,
@@ -360,6 +373,7 @@ private fun HomeScreen(
     onDismissNewRelease: () -> Unit
 ) {
  var page by remember { mutableIntStateOf(0) }
+ var showWaveSettings by remember { mutableStateOf(false) }
  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   if (newRelease != null) {
    item(key = "russian-boy-release") {
@@ -367,53 +381,16 @@ private fun HomeScreen(
    }
   }
   item {
-   Column {
-    Box(Modifier.fillMaxWidth().height(205.dp).shadow(12.dp,RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(Color(0xEB16181F),Color(0xEB12141A)))).clickable{onWave()}) {
-     Canvas(Modifier.fillMaxSize()) {
-      val w = size.width
-      val h = size.height
-      drawRect(Color(0xEB16181F))
-      val silhouette = Color(0x381A2639)
-      fun pine(cx: Float, base: Float, height: Float, width: Float) {
-       for (tier in 0..2) {
-        val top = base - height * (.93f - tier * .27f)
-        val bottom = base - height * (.59f - tier * .20f)
-        val half = width * (.25f + tier * .12f)
-        val tree = androidx.compose.ui.graphics.Path().apply {
-         moveTo(cx, top); lineTo(cx-half, bottom); lineTo(cx+half, bottom); close()
-        }
-        drawPath(tree, silhouette)
-       }
-      }
-      for (i in 0..20) {
-       val x = w * i / 20f
-       pine(x, h*.91f, h*(.30f+(i%4)*.025f), w*.095f)
-      }
-      for (i in 0..13) {
-       val x = w * i / 13f + w*.02f
-       pine(x, h*1.04f, h*(.42f+(i%3)*.025f), w*.145f)
-      }
-
-      val cabin = androidx.compose.ui.graphics.Path().apply {
-       moveTo(w*.68f,h*.86f); lineTo(w*.82f,h*.70f); lineTo(w*.96f,h*.86f)
-       lineTo(w*.96f,h*1.02f); lineTo(w*.68f,h*1.02f); close()
-      }
-      drawPath(cabin, silhouette)
-      val roof = androidx.compose.ui.graphics.Path().apply {
-       moveTo(w*.66f,h*.87f); lineTo(w*.82f,h*.68f); lineTo(w*.98f,h*.87f); close()
-      }
-      drawPath(roof, silhouette)
-      val windowGlow = Color(0x59FFCC00)
-      drawRoundRect(windowGlow, androidx.compose.ui.geometry.Offset(w*.73f,h*.88f),
-       androidx.compose.ui.geometry.Size(w*.035f,h*.045f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-      drawRoundRect(windowGlow, androidx.compose.ui.geometry.Offset(w*.87f,h*.88f),
-       androidx.compose.ui.geometry.Size(w*.035f,h*.045f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-     }
-     FallingSnow(Modifier.matchParentSize())
-     Column(Modifier.align(Alignment.CenterStart).padding(start=18.dp,end=125.dp)){Text("♡",color=Ice,fontSize=27.sp);Text(if(page==0)"Твоя музыка\nвсегда с тобой" else if(page==1)"Твой ритм.\nТвои моменты" else "Зима звучит\nпо-особенному",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold,lineHeight=27.sp);Text("МОЯ ВОЛНА",color=Ice,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)}
-    }
-    Row(Modifier.fillMaxWidth().padding(top=9.dp),horizontalArrangement=Arrangement.Center){repeat(3){i->Box(Modifier.padding(horizontal=4.dp).size(if(i==page)18.dp else 6.dp,6.dp).clip(CircleShape).background(if(i==page)Ice else Color.DarkGray).clickable{page=i})}}
-   }
+   MyWaveCard(
+    genre = waveGenre,
+    currentSong = currentSong,
+    playing = playing,
+    onPlayPause = onToggleWave,
+    onShake = onWave,
+    onChooseGenre = { showWaveSettings = true },
+    onReset = onResetWave,
+    onFavorite = onFavoriteWave
+   )
   }
   item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Моя музыка",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.weight(1f));Text("Все  ›",color=Ice,modifier=Modifier.clickable(onClick=onAll))} }
   item { Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){MusicTile("♫","Все песни",songs.size.toString()+" треков",onAll,Modifier.weight(1f));MusicTile("♡","Избранное",favorites.size.toString()+" треков",onFavorites,Modifier.weight(1f))} }
@@ -425,6 +402,14 @@ private fun HomeScreen(
     FilledIconButton(onClick={onPlay(song)},modifier=Modifier.align(Alignment.BottomEnd).padding(6.dp).size(34.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White,contentColor=Color.Black)){Icon(Icons.Default.PlayArrow,null)}
    };Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f).clickable{onPlay(song)}.padding(top=5.dp)){Text(song.title,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1);Text(song.artistName,color=Muted,fontSize=10.sp,maxLines=1)};IconButton(onClick={onMenu(song)},modifier=Modifier.size(27.dp)){Icon(Icons.Default.MoreVert,null,tint=Muted)}}}
   }}}
+ }
+ if (showWaveSettings) {
+  WaveGenreSheet(
+   selectedGenre = waveGenre,
+   offlineOnly = waveOfflineOnly,
+   onSelect = { genre, offline -> showWaveSettings = false; onChooseWave(genre, offline) },
+   onDismiss = { showWaveSettings = false }
+  )
  }
 }
 @Composable
