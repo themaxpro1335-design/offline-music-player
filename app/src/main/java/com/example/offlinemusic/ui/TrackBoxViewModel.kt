@@ -49,6 +49,7 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     val albums = repository.allAlbums.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val playlists = repository.allPlaylists.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val cloudPlayerIds = mutableMapOf<Long, String>()
     private val _cloudSongs = MutableStateFlow<List<CloudSong>>(emptyList())
     val cloudSongs: StateFlow<List<CloudSong>> = _cloudSongs.asStateFlow()
     private val _cloudAlbums = MutableStateFlow<List<CloudAlbum>>(emptyList())
@@ -180,9 +181,9 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
                         .filter { it.albumId == release.album?.id }
                         .sortedBy { it.createdAtMillis }
                     check(tracks.isNotEmpty()) { "В этом альбоме пока нет доступных треков" }
-                    tracks.map { ensureCloudSongDownloaded(it) }
+                    tracks.map(::asCloudPlayerSong)
                 } else {
-                    listOf(ensureCloudSongDownloaded(release.song ?: error("Песня не найдена")))
+                    listOf(asCloudPlayerSong(release.song ?: error("Песня не найдена")))
                 }
                 playback.playQueue(queue)
                 releasePreferences.edit().putString("played_release_id", release.id).apply()
@@ -203,6 +204,44 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             ))
             database.artistAccountDao().findById(id) ?: error("Не удалось создать локальную библиотеку")
         }
+    }
+
+    fun asCloudPlayerSong(song: CloudSong): SongEntity {
+        val playerId = -song.id.hashCode().toLong().absoluteValue.coerceAtLeast(1L)
+        cloudPlayerIds[playerId] = song.id
+        return SongEntity(
+            songId = playerId,
+            ownerArtistId = -1L,
+            title = song.title,
+            artistName = song.artistName,
+            audioPath = cloud.publicUrl("tracks", song.audioPath),
+            lyrics = song.lyrics,
+            isCoverOrReupload = song.isReupload,
+            originalAuthorName = song.originalAuthor,
+            coverPath = song.coverPath?.let { cloud.publicUrl("covers", it) }
+        )
+    }
+
+    fun playCloudSong(song: CloudSong) {
+        viewModelScope.launch {
+            runCatching { playback.playQueue(listOf(asCloudPlayerSong(song))) }
+                .onFailure { _message.value = it.message ?: "Не удалось запустить онлайн-прослушивание" }
+        }
+    }
+
+    fun playCloudAlbum(album: CloudAlbum) {
+        viewModelScope.launch {
+            runCatching {
+                val tracks = _cloudSongs.value.filter { it.albumId == album.id }.sortedBy { it.createdAtMillis }
+                check(tracks.isNotEmpty()) { "В этом альбоме пока нет доступных треков" }
+                playback.playQueue(tracks.map(::asCloudPlayerSong))
+            }.onFailure { _message.value = it.message ?: "Не удалось запустить альбом" }
+        }
+    }
+
+    fun downloadCurrentCloudSong(song: SongEntity) {
+        val cloudId = cloudPlayerIds[song.songId] ?: return
+        _cloudSongs.value.firstOrNull { it.id == cloudId }?.let(::downloadCloudSong)
     }
 
     private suspend fun ensureCloudSongDownloaded(song: CloudSong): SongEntity {
