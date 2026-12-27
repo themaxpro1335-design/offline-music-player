@@ -137,7 +137,8 @@ class TrackBoxCloudApi {
                     coverPath = row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" },
                     artistNickname = artistRow?.optString("nickname").orEmpty(),
                     avatarPath = artistRow?.optString("avatar_path")?.takeIf { it.isNotBlank() && it != "null" },
-                    createdAtMillis = parseCreatedAt(row.optString("created_at"))
+                    createdAtMillis = parseCreatedAt(row.optString("created_at")),
+                    genre = row.optString("genre", "Другое").ifBlank { "Другое" }
                 ))
             }
         }
@@ -279,8 +280,8 @@ class TrackBoxCloudApi {
             .put("audioPath", audioPath).put("coverPath", coverPath).put("genre", genre), session)
     }
 
-    fun publishAlbum(title: String, coverPath: String?, tracks: JSONArray, session: String) {
-        request("publish_album", JSONObject().put("title", title).put("coverPath", coverPath).put("tracks", tracks), session)
+    fun publishAlbum(title: String, coverPath: String?, tracks: JSONArray, genre: String, session: String) {
+        request("publish_album", JSONObject().put("title", title).put("coverPath", coverPath).put("tracks", tracks).put("genre", genre), session)
     }
 
     fun myPublications(session: String): List<CloudPublication> {
@@ -297,7 +298,8 @@ class TrackBoxCloudApi {
         for (i in 0 until albums.length()) {
             val row = albums.getJSONObject(i)
             items += CloudPublication(row.getString("id"), row.getString("title"), true,
-                row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" })
+                row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" },
+                row.optString("genre", "Другое").ifBlank { "Другое" })
         }
         return items
     }
