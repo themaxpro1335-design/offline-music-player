@@ -44,7 +44,7 @@ class PlaybackService : MediaSessionService() {
                 bufferingTimeout = null
                 val mediaId = player.currentMediaItem?.mediaId.orEmpty()
                 if (playbackState == Player.STATE_BUFFERING &&
-                    (mediaId.startsWith("radio:") || mediaId.startsWith("external:") || mediaId.startsWith("cloud:"))
+                    mediaId.startsWith("cloud:")
                 ) {
                     val timeout = Runnable {
                         if (player.playbackState == Player.STATE_BUFFERING &&

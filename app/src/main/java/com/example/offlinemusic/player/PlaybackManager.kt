@@ -131,12 +131,7 @@ class PlaybackManager(context: Context) {
         val controller = controller()
         val mediaItems = queue.map { song ->
             MediaItem.Builder()
-                .setMediaId((when (song.ownerArtistId) {
-                    -3L -> "radio:"
-                    -2L -> "external:"
-                    -1L -> "cloud:"
-                    else -> ""
-                }) + song.songId.toString())
+                .setMediaId((if (song.ownerArtistId == -1L) "cloud:" else "") + song.songId.toString())
                 .setUri(
                     if (song.audioPath.startsWith("https://") || song.audioPath.startsWith("http://"))
                         Uri.parse(song.audioPath)

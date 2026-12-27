@@ -45,7 +45,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.example.offlinemusic.data.local.entity.SongEntity
-import com.example.offlinemusic.data.cloud.ExternalTrack
 import com.example.offlinemusic.data.cloud.CloudSong
 import com.example.offlinemusic.data.cloud.CloudAlbum
 import com.example.offlinemusic.data.cloud.CloudPublication
@@ -77,7 +76,6 @@ fun TrackBoxApp(viewModel: TrackBoxViewModel = viewModel()) {
 private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Boolean) -> Unit) {
     val songs by vm.songs.collectAsStateWithLifecycle()
     val cloudSongs by vm.cloudSongs.collectAsStateWithLifecycle()
-    val externalSearchResults by vm.externalSearchResults.collectAsStateWithLifecycle()
     val cloudAlbums by vm.cloudAlbums.collectAsStateWithLifecycle()
     val myPublications by vm.myPublications.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
@@ -86,10 +84,7 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     val message by vm.message.collectAsStateWithLifecycle()
     val playbackState by vm.playbackState.collectAsStateWithLifecycle()
     val waveGenre by vm.waveGenre.collectAsStateWithLifecycle()
-    val waveOfflineOnly by vm.waveOfflineOnly.collectAsStateWithLifecycle()
     val waveOfflineStatus by vm.waveOfflineStatus.collectAsStateWithLifecycle()
-    val waveMode by vm.waveMode.collectAsStateWithLifecycle()
-    val networkUnavailable by vm.networkUnavailable.collectAsStateWithLifecycle()
     val russianBoyRelease by vm.russianBoyRelease.collectAsStateWithLifecycle()
     val hasUnplayedRussianBoyRelease by vm.hasUnplayedRussianBoyRelease.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf("Главная") }
@@ -99,7 +94,6 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     var query by remember { mutableStateOf("") }
     var showThemeDialog by remember { mutableStateOf(false) }
     LaunchedEffect(tab) { if (tab == "Общий каталог") vm.refreshCloudCatalog() }
-    LaunchedEffect(query, tab) { if (tab == "Поиск") { delay(450); vm.searchExternal(query) } }
     LaunchedEffect(message) {
         if (!message.isNullOrBlank()) {
             delay(3_000)
@@ -137,24 +131,6 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
                 Header(onSearch = { tab = "Поиск" }, onSettings = { vm.scanDeviceAudio(); showThemeDialog = true })
-                if (networkUnavailable) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 5.dp),
-                        color = Color(0xFF28231A),
-                        shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66FFCC00))
-                    ) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Нет подключения к интернету", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Онлайн-воспроизведение приостановлено", color = Muted, fontSize = 10.sp)
-                            }
-                            TextButton(onClick = vm::activateOfflineWave) {
-                                Text("Включить офлайн-волну", color = Ice, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
                 Box(Modifier.weight(1f)) {
                 when (tab) {
                     "Главная" -> HomeScreen(
@@ -163,19 +139,13 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                         onAll = { tab = "Все песни" },
                         onFavorites = { tab = "Избранное" },
                         onPlaylist = { tab = "Плейлисты" },
-                        onWave = { vm.playWave(waveGenre, waveOfflineOnly, true) },
+                        onWave = { vm.playWave(waveGenre) },
                         waveGenre = waveGenre,
-                        waveOfflineOnly = waveOfflineOnly,
                         offlineMode = waveOfflineStatus,
                         currentSong = selectedSong,
                         playing = playbackState.isPlaying,
-                        onToggleWave = {
-                            if (playbackState.mediaId == null) vm.playWave(waveGenre, waveOfflineOnly, true)
-                            else vm.togglePlayback()
-                        },
-                        onChooseWave = { genre, offline, mode -> vm.playWave(genre, offline, true, mode) },
-                        waveMode = waveMode,
-                        onWaveModeChange = { mode -> vm.playWave(waveGenre, waveOfflineOnly, true, mode) },
+                        onToggleWave = vm::toggleWavePlayback,
+                        onChooseWave = { genre -> vm.playWave(genre) },
                         onResetWave = vm::resetWave,
                         onFavoriteWave = { selectedSong?.let(vm::toggleFavorite) },
                         onPlay = { song -> selectedSong = song; vm.playSong(song) },
@@ -229,8 +199,6 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
                     "Поиск" -> SearchScreen(
                         query = query,
                         onQuery = { query = it },
-                        externalTracks = externalSearchResults,
-                        onPlayExternal = vm::playExternalTrack,
                         songs = songs.filter { it.title.contains(query, true) || it.artistName.contains(query, true) },
                         favorites = favorites,
                         onPlay = { selectedSong = it; vm.playSong(it) },
@@ -392,14 +360,11 @@ private fun HomeScreen(
     onPlaylist: () -> Unit,
     onWave: () -> Unit,
     waveGenre: String?,
-    waveOfflineOnly: Boolean,
     offlineMode: Boolean,
-    waveMode: String,
-    onWaveModeChange: (String) -> Unit,
     currentSong: SongEntity?,
     playing: Boolean,
     onToggleWave: () -> Unit,
-    onChooseWave: (String?, Boolean, String) -> Unit,
+    onChooseWave: (String?) -> Unit,
     onResetWave: () -> Unit,
     onFavoriteWave: () -> Unit,
     onPlay: (SongEntity) -> Unit,
@@ -421,8 +386,6 @@ private fun HomeScreen(
    MyWaveCard(
     genre = waveGenre,
     offlineMode = offlineMode,
-    waveMode = waveMode,
-    onWaveModeChange = onWaveModeChange,
     currentSong = currentSong,
     playing = playing,
     onPlayPause = onToggleWave,
@@ -450,9 +413,7 @@ private fun HomeScreen(
  if (showWaveSettings) {
   WaveGenreSheet(
    selectedGenre = waveGenre,
-   offlineOnly = waveOfflineOnly,
-   selectedMode = waveMode,
-   onSelect = { genre, offline, mode -> showWaveSettings = false; onChooseWave(genre, offline, mode) },
+   onSelect = { genre -> showWaveSettings = false; onChooseWave(genre) },
    onDismiss = { showWaveSettings = false }
   )
  }
@@ -461,8 +422,6 @@ private fun HomeScreen(
 private fun MyWaveCard(
     genre: String?,
     offlineMode: Boolean,
-    waveMode: String,
-    onWaveModeChange: (String) -> Unit,
     currentSong: SongEntity?,
     playing: Boolean,
     onPlayPause: () -> Unit,
@@ -484,18 +443,7 @@ private fun MyWaveCard(
             .padding(horizontal = 13.dp, vertical = 13.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf("Музыка", "Радио", "Всё вместе").forEach { mode ->
-                FilterChip(
-                    selected = waveMode == mode,
-                    onClick = { onWaveModeChange(mode) },
-                    label = { Text(mode, fontSize = 10.sp, maxLines = 1) },
-                    modifier = Modifier.weight(1f),
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Ice, selectedLabelColor = Night)
-                )
-            }
-        }
-        if (offlineMode) Text("Офлайн-режим • Играем скачанное", color = Ice, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+        if (offlineMode) Text("Офлайн • Скачанные треки", color = Ice, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Text(genre ?: "Все жанры", color = Ice, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             if (genre != null) {
@@ -564,53 +512,42 @@ private fun WaveAction(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 @Composable
 private fun WaveGenreSheet(
     selectedGenre: String?,
-    offlineOnly: Boolean,
-    selectedMode: String,
-    onSelect: (String?, Boolean, String) -> Unit,
+    onSelect: (String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var offline by remember(offlineOnly) { mutableStateOf(offlineOnly) }
-    var mode by remember(selectedMode) { mutableStateOf(selectedMode) }
+    var selected by remember(selectedGenre) { mutableStateOf(selectedGenre) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF111216), contentColor = Color.White) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 26.dp)) {
             Text("Настроить мою волну", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            Text("Выбери настроение — TrackBox соберёт очередь из всех исполнителей.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
-            Text("Режим волны", color = Ice, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Музыка", "Радио", "Всё вместе").forEach { item ->
+            Text(
+                "Выбери жанр — TrackBox соберёт очередь из общего каталога и скачанных песен.",
+                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp)
+            )
+            Text("Жанры", color = Ice, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 9.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = selected == null,
+                    onClick = { selected = null },
+                    label = { Text("Все жанры") },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Ice, selectedLabelColor = Night)
+                )
+                TrackBoxGenres.forEach { genre ->
                     FilterChip(
-                        selected = mode == item,
-                        onClick = { mode = item },
-                        label = { Text(item, fontSize = 10.sp, maxLines = 1) },
-                        modifier = Modifier.weight(1f),
+                        selected = selected == genre,
+                        onClick = { selected = genre },
+                        label = { Text(genre) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Ice, selectedLabelColor = Night)
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Источник музыки", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text(if (offline) "Только песни, сохранённые на устройстве" else when (mode) {
-                        "Радио" -> "Живые жанровые радиостанции"
-                        "Всё вместе" -> "3–4 песни, затем радиостанция"
-                        else -> "Общий каталог + моя музыка + внешние источники"
-                    }, color = Muted, fontSize = 10.sp)
-                }
-                Switch(checked = offline, onCheckedChange = { offline = it }, colors = SwitchDefaults.colors(checkedThumbColor = Night, checkedTrackColor = Ice))
-            }
-            Text("Жанры", color = Ice, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 9.dp))
-            val genres = listOf("Шансон", "Поп", "Рэп / Хип-хоп", "Рок", "Электроника", "Фонк", "Лирика", "Дворовая", "Инструментал", "Другое")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = selectedGenre == null, onClick = { onSelect(null, offline, mode) }, label = { Text("Все жанры") },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Ice, selectedLabelColor = Night))
-                genres.forEach { genre ->
-                    FilterChip(selected = selectedGenre == genre, onClick = { onSelect(genre, offline, mode) }, label = { Text(genre) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Ice, selectedLabelColor = Night))
-                }
-            }
-            Button(onClick = { onSelect(selectedGenre, offline, mode) }, modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Night)) {
-                Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(7.dp)); Text("Запустить волну", fontWeight = FontWeight.Bold)
+            Button(
+                onClick = { onSelect(selected) },
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Ice, contentColor = Night)
+            ) {
+                Icon(Icons.Default.PlayArrow, null)
+                Spacer(Modifier.width(7.dp))
+                Text("Запустить волну", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -684,8 +621,6 @@ private fun SongLibrary(
 private fun SearchScreen(
     query: String,
     onQuery: (String) -> Unit,
-    externalTracks: List<ExternalTrack>,
-    onPlayExternal: (ExternalTrack) -> Unit,
     songs: List<SongEntity>,
     favorites: List<SongEntity>,
     onPlay: (SongEntity) -> Unit,
@@ -708,19 +643,6 @@ private fun SearchScreen(
             )
         )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(externalTracks, key = { it.id }) { track ->
-                Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable { onPlayExternal(track) }) {
-                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!track.coverUrl.isNullOrBlank()) AsyncImage(track.coverUrl, null, Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                        else Icon(Icons.Default.Public, null, tint = Ice, modifier = Modifier.size(48.dp).padding(10.dp))
-                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text("${track.artist} • ${track.provider}", color = Muted, fontSize = 11.sp, maxLines = 1)
-                        }
-                        Icon(Icons.Default.PlayArrow, "Слушать", tint = Ice)
-                    }
-                }
-            }
             items(songs, key = { it.songId }) { song ->
                 SongRow(song, favorites.any { it.songId == song.songId }, { onPlay(song) }, { onFavorite(song) }, { onDelete(song) })
             }
