@@ -10,7 +10,7 @@ import java.net.URLEncoder
 
 data class CloudArtist(val id: String, val performerName: String, val nickname: String, val session: String)
 data class CloudArtistProfile(val performerName: String, val nickname: String, val avatarPath: String?)
-data class CloudPublication(val id: String, val title: String, val isAlbum: Boolean, val coverPath: String? = null)
+data class CloudPublication(val id: String, val title: String, val isAlbum: Boolean, val coverPath: String? = null, val genre: String = "Другое")
 data class CloudAlbumTrackCover(val id: String, val title: String, val coverPath: String?)
 data class CloudAlbumCoverEditor(
     val id: String,
@@ -30,7 +30,8 @@ data class CloudSong(
     val artistNickname: String = "",
     val avatarPath: String? = null,
     val albumId: String? = null,
-    val createdAtMillis: Long = 0L
+    val createdAtMillis: Long = 0L,
+    val genre: String = "Другое"
 )
 data class CloudAlbum(
     val id: String,
@@ -39,7 +40,8 @@ data class CloudAlbum(
     val coverPath: String?,
     val artistNickname: String = "",
     val avatarPath: String? = null,
-    val createdAtMillis: Long = 0L
+    val createdAtMillis: Long = 0L,
+    val genre: String = "Другое"
 )
 
 class TrackBoxCloudApi {
@@ -117,7 +119,8 @@ class TrackBoxCloudApi {
                     artistNickname = nickname,
                     avatarPath = artistRow?.optString("avatar_path")?.takeIf { it.isNotBlank() && it != "null" },
                     albumId = row.optString("album_id").takeIf { it.isNotBlank() && it != "null" },
-                    createdAtMillis = parseCreatedAt(row.optString("created_at"))
+                    createdAtMillis = parseCreatedAt(row.optString("created_at")),
+                    genre = row.optString("genre", "Другое").ifBlank { "Другое" }
                 ))
             }
         }
@@ -270,10 +273,10 @@ class TrackBoxCloudApi {
         request("set_avatar", JSONObject().put("avatarPath", path), session)
     }
 
-    fun publishSong(title: String, lyrics: String?, isReupload: Boolean, originalAuthor: String?, audioPath: String, coverPath: String?, session: String) {
+    fun publishSong(title: String, lyrics: String?, isReupload: Boolean, originalAuthor: String?, audioPath: String, coverPath: String?, genre: String, session: String) {
         request("publish_song", JSONObject().put("title", title).put("lyrics", lyrics)
             .put("isReupload", isReupload).put("originalAuthor", originalAuthor)
-            .put("audioPath", audioPath).put("coverPath", coverPath), session)
+            .put("audioPath", audioPath).put("coverPath", coverPath).put("genre", genre), session)
     }
 
     fun publishAlbum(title: String, coverPath: String?, tracks: JSONArray, session: String) {
@@ -287,7 +290,8 @@ class TrackBoxCloudApi {
         for (i in 0 until songs.length()) {
             val row = songs.getJSONObject(i)
             items += CloudPublication(row.getString("id"), row.getString("title"), false,
-                row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" })
+                row.optString("cover_path").takeIf { it.isNotBlank() && it != "null" },
+                row.optString("genre", "Другое").ifBlank { "Другое" })
         }
         val albums = result.optJSONArray("albums") ?: JSONArray()
         for (i in 0 until albums.length()) {
@@ -326,6 +330,10 @@ class TrackBoxCloudApi {
             items.put(JSONObject().put("songId", songId).put("coverPath", coverPath))
         }
         request("update_album_covers", JSONObject().put("albumId", albumId).put("trackCovers", items), session)
+    }
+
+    fun updatePublicationGenre(id: String, isAlbum: Boolean, genre: String, session: String) {
+        request("update_publication_genre", JSONObject().put("id", id).put("isAlbum", isAlbum).put("genre", genre), session)
     }
 
     fun deleteSong(id: String, session: String): JSONObject =
