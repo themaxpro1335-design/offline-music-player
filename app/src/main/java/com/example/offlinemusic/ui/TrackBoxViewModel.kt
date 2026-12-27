@@ -8,6 +8,8 @@ import com.example.offlinemusic.data.local.entity.SongEntity
 import com.example.offlinemusic.data.cloud.CloudSong
 import com.example.offlinemusic.data.cloud.CloudAlbum
 import com.example.offlinemusic.data.cloud.CloudPublication
+import com.example.offlinemusic.data.cloud.CloudAlbumCoverEditor
+import com.example.offlinemusic.data.repository.AlbumTrackCoverDraft
 import com.example.offlinemusic.data.cloud.TrackBoxCloudApi
 import com.example.offlinemusic.data.local.entity.ArtistAccountEntity
 import java.io.File
@@ -57,6 +59,8 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
     val cloudAlbums: StateFlow<List<CloudAlbum>> = _cloudAlbums.asStateFlow()
     private val _myPublications = MutableStateFlow<List<CloudPublication>>(emptyList())
     val myPublications: StateFlow<List<CloudPublication>> = _myPublications.asStateFlow()
+    private val _albumCoverEditor = MutableStateFlow<CloudAlbumCoverEditor?>(null)
+    val albumCoverEditor: StateFlow<CloudAlbumCoverEditor?> = _albumCoverEditor.asStateFlow()
 
     private val _russianBoyRelease = MutableStateFlow<CloudRelease?>(null)
     val russianBoyRelease: StateFlow<CloudRelease?> = _russianBoyRelease.asStateFlow()
@@ -310,6 +314,44 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
             runCatching { withContext(Dispatchers.IO) { cloud.myPublications(token) } }
                 .onSuccess { _myPublications.value = it }
                 .onFailure { _message.value = it.message ?: "Не удалось загрузить мои публикации" }
+        }
+    }
+
+    fun loadAlbumCoverEditor(albumId: String) {
+        viewModelScope.launch {
+            val token = session.value.cloudToken ?: run {
+                _message.value = "Войди в аккаунт исполнителя заново"
+                return@launch
+            }
+            runCatching { withContext(Dispatchers.IO) { cloud.albumCoverEditor(albumId, token) } }
+                .onSuccess { _albumCoverEditor.value = it }
+                .onFailure { _message.value = it.message ?: "Не удалось открыть обложки альбома" }
+        }
+    }
+
+    fun closeAlbumCoverEditor() { _albumCoverEditor.value = null }
+
+    fun saveAlbumTrackCovers(albumId: String, selectedCovers: Map<String, Uri>) {
+        viewModelScope.launch {
+            if (_uploadProgress.value != null) return@launch
+            val updates = selectedCovers.map { (songId, uri) -> AlbumTrackCoverDraft(songId, uri) }
+            if (updates.isEmpty()) {
+                _message.value = "Сначала выбери обложку хотя бы для одного трека"
+                return@launch
+            }
+            _uploadProgress.value = "Обновление обложек альбома..."
+            try {
+                repository.updateAlbumCovers(albumId, updates)
+                    .onSuccess {
+                        _albumCoverEditor.value = null
+                        refreshCloudCatalog()
+                        loadMyPublications()
+                        _message.value = "Обложки треков обновлены"
+                    }
+                    .onFailure { _message.value = it.message ?: "Не удалось обновить обложки" }
+            } finally {
+                _uploadProgress.value = null
+            }
         }
     }
 
