@@ -6,6 +6,12 @@ const SECRET_KEYS = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
 const SERVICE_KEY = SECRET_KEYS.default as string;
 const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
 const PUBLISHABLE_KEY = PUBLISHABLE_KEYS.default as string;
+const GENRES = ["Шансон", "Поп", "Рэп / Хип-хоп", "Рок", "Электроника", "Фонк", "Лирика", "Дворовая", "Инструментал", "Другое"];
+function normalizeGenre(value: unknown): string {
+  const genre = String(value ?? "Другое").trim();
+  if (!GENRES.includes(genre)) throw new Error("Выбран неизвестный жанр");
+  return genre;
+}
 const supabase = createClient(URL, SERVICE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
 });
@@ -157,8 +163,8 @@ Deno.serve(async (req: Request) => {
 
     if (action === "catalog") {
       const [songs, albums] = await Promise.all([
-        rest("/rest/v1/songs?select=id,artist_id,album_id,title,lyrics,is_reupload,original_author,audio_path,cover_path,created_at,artists(performer_name,nickname,avatar_path)&is_published=eq.true&order=created_at.desc"),
-        rest("/rest/v1/albums?select=id,artist_id,title,cover_path,created_at,artists(performer_name,nickname,avatar_path)&is_published=eq.true&order=created_at.desc"),
+        rest("/rest/v1/songs?select=id,artist_id,album_id,title,lyrics,is_reupload,original_author,audio_path,cover_path,genre,created_at,artists(performer_name,nickname,avatar_path)&is_published=eq.true&order=created_at.desc"),
+        rest("/rest/v1/albums?select=id,artist_id,title,cover_path,genre,created_at,artists(performer_name,nickname,avatar_path)&is_published=eq.true&order=created_at.desc"),
       ]);
       return response({ songs, albums });
     }
@@ -205,10 +211,35 @@ Deno.serve(async (req: Request) => {
     }
     if (action === "my_publications") {
       const [songs, albums] = await Promise.all([
-        rest("/rest/v1/songs?select=id,title,cover_path,album_id,created_at&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true&album_id=is.null&order=created_at.desc"),
-        rest("/rest/v1/albums?select=id,title,cover_path,created_at&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true&order=created_at.desc"),
+        rest("/rest/v1/songs?select=id,title,cover_path,album_id,genre,created_at&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true&album_id=is.null&order=created_at.desc"),
+        rest("/rest/v1/albums?select=id,title,cover_path,genre,created_at&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true&order=created_at.desc"),
       ]);
       return response({ songs, albums });
+    }
+    if (action === "update_publication_genre") {
+      const id = String(input.id ?? "");
+      const isAlbum = Boolean(input.isAlbum);
+      const genre = normalizeGenre(input.genre);
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "Некорректный ID публикации" }, 400);
+      if (isAlbum) {
+        const owned = await rest("/rest/v1/albums?select=id&id=eq." + encodeURIComponent(id) +
+          "&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true");
+        if (!Array.isArray(owned) || owned.length === 0) return response({ error: "Альбом не найден или принадлежит другому исполнителю" }, 404);
+        await rest("/rest/v1/albums?id=eq." + encodeURIComponent(id) + "&artist_id=eq." + encodeURIComponent(artist.id), {
+          method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ genre })
+        });
+        await rest("/rest/v1/songs?album_id=eq." + encodeURIComponent(id) + "&artist_id=eq." + encodeURIComponent(artist.id), {
+          method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ genre })
+        });
+      } else {
+        const owned = await rest("/rest/v1/songs?select=id&id=eq." + encodeURIComponent(id) +
+          "&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true&album_id=is.null");
+        if (!Array.isArray(owned) || owned.length === 0) return response({ error: "Песня не найдена или принадлежит другому исполнителю" }, 404);
+        await rest("/rest/v1/songs?id=eq." + encodeURIComponent(id) + "&artist_id=eq." + encodeURIComponent(artist.id), {
+          method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ genre })
+        });
+      }
+      return response({ ok: true, genre });
     }
     if (action === "album_cover_editor") {
       const albumId = String(input.albumId ?? "");
@@ -302,11 +333,12 @@ Deno.serve(async (req: Request) => {
       const audioPath = String(input.audioPath ?? "");
       if (!title || title.length > 120 || !audioPath.startsWith(artist.id + "/") || (Boolean(input.isReupload) && !String(input.originalAuthor ?? "").trim())) return response({ error: "Некорректные данные песни или не указан оригинальный автор" }, 400);
       const coverPath = input.coverPath ? String(input.coverPath) : null;
+      const genre = normalizeGenre(input.genre);
       if (coverPath && !coverPath.startsWith(artist.id + "/")) return response({ error: "Некорректная обложка" }, 400);
       const row = await rest("/rest/v1/songs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({
         artist_id: artist.id, title, lyrics: String(input.lyrics ?? "").slice(0, 12000) || null,
         is_reupload: Boolean(input.isReupload), original_author: String(input.originalAuthor ?? "").slice(0, 120) || null,
-        audio_path: audioPath, cover_path: coverPath, is_published: true,
+        audio_path: audioPath, cover_path: coverPath, genre, is_published: true,
       }) });
       console.log("[trackbox-api] song published", JSON.stringify({ requestId, songId: row[0]?.id, artistId: artist.id }));
       return response(row[0]);
@@ -314,6 +346,7 @@ Deno.serve(async (req: Request) => {
     if (action === "publish_album") {
       const title = String(input.title ?? "").trim();
       const coverPath = input.coverPath ? String(input.coverPath) : null;
+      const genre = normalizeGenre(input.genre);
       const tracks = Array.isArray(input.tracks) ? input.tracks : [];
       if (!title || title.length > 120 || tracks.length < 1 || tracks.length > 40) {
         return response({ error: "Проверь название и количество треков (1–40)" }, 400);
@@ -336,6 +369,12 @@ Deno.serve(async (req: Request) => {
           p_cover_path: coverPath,
           p_tracks: tracks
         })
+      });
+      await rest("/rest/v1/albums?id=eq." + encodeURIComponent(String(album.id)) + "&artist_id=eq." + encodeURIComponent(artist.id), {
+        method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ genre })
+      });
+      await rest("/rest/v1/songs?album_id=eq." + encodeURIComponent(String(album.id)) + "&artist_id=eq." + encodeURIComponent(artist.id), {
+        method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ genre })
       });
       console.log("[trackbox-api] album published", JSON.stringify({
         requestId, albumId: album?.id, artistId: artist.id, trackCount: tracks.length
