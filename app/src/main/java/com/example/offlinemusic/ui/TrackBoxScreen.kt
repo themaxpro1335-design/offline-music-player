@@ -91,7 +91,15 @@ private fun TrackBoxMain(vm: TrackBoxViewModel, classic: Boolean, onTheme: (Bool
     var fullPlayer by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var showThemeDialog by remember { mutableStateOf(false) }
-    LaunchedEffect(tab) { if (tab == "Общий каталог") vm.refreshCloudCatalog() }
+    LaunchedEffect(tab) {
+        if (tab == "Общий каталог") {
+            vm.refreshCloudCatalog()
+            while (true) {
+                delay(30_000)
+                vm.refreshCloudCatalog()
+            }
+        }
+    }
     LaunchedEffect(message) {
         if (!message.isNullOrBlank()) {
             delay(3_000)
