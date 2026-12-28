@@ -24,8 +24,8 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
 
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(5_000)
-            .setReadTimeoutMs(5_000)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(60_000)
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent("TrackBox/2.1 Android")
         val mediaSourceFactory = DefaultMediaSourceFactory(
@@ -58,7 +58,7 @@ class PlaybackService : MediaSessionService() {
                         }
                     }
                     bufferingTimeout = timeout
-                    handler.postDelayed(timeout, 5_000L)
+                    handler.postDelayed(timeout, 30_000L)
                 }
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
