@@ -254,6 +254,39 @@ Deno.serve(async (req: Request) => {
         "&is_published=eq.true&order=created_at.asc");
       return response({ album: albums[0], tracks: tracks ?? [] });
     }
+    if (action === "add_album_track") {
+      const albumId = String(input.albumId ?? "");
+      const title = String(input.title ?? "").trim();
+      const audioPath = String(input.audioPath ?? "");
+      const coverPath = input.coverPath ? String(input.coverPath) : null;
+      const isReupload = Boolean(input.isReupload);
+      const originalAuthor = String(input.originalAuthor ?? "").trim();
+      if (!/^[0-9a-f-]{36}$/i.test(albumId) || !title || title.length > 120 ||
+          !audioPath.startsWith(artist.id + "/") ||
+          audioPath.split("/").some(part => !part || part === "." || part === "..") ||
+          (coverPath && (!coverPath.startsWith(artist.id + "/") || coverPath.split("/").some(part => !part || part === "." || part === ".."))) ||
+          (isReupload && !originalAuthor)) {
+        return response({ error: "Проверь название, файлы и автора перезалива" }, 400);
+      }
+      const albums = await rest("/rest/v1/albums?select=id,genre&id=eq." + encodeURIComponent(albumId) +
+        "&artist_id=eq." + encodeURIComponent(artist.id) + "&is_published=eq.true");
+      if (!Array.isArray(albums) || albums.length === 0) {
+        return response({ error: "Альбом не найден или принадлежит другому исполнителю" }, 404);
+      }
+      const inserted = await rest("/rest/v1/songs", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          artist_id: artist.id, album_id: albumId, title,
+          lyrics: String(input.lyrics ?? "").slice(0, 12000) || null,
+          is_reupload: isReupload, original_author: originalAuthor.slice(0, 120) || null,
+          audio_path: audioPath, cover_path: coverPath,
+          genre: normalizeGenre(albums[0].genre ?? "Другое"), is_published: true
+        })
+      });
+      console.log("[trackbox-api] album track added", JSON.stringify({ requestId, albumId, artistId: artist.id, songId: inserted[0]?.id }));
+      return response({ ok: true, song: inserted[0] });
+    }
     if (action === "update_album_covers") {
       const albumId = String(input.albumId ?? "");
       const trackCovers = Array.isArray(input.trackCovers) ? input.trackCovers : [];
