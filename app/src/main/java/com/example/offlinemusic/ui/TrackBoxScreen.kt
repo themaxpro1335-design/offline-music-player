@@ -1191,6 +1191,7 @@ private fun ProfileScreen(
             selectedCovers = selectedAlbumTrackCovers,
             onSelectCover = { songId, uri -> selectedAlbumTrackCovers = selectedAlbumTrackCovers + (songId to uri) },
             onSave = { vm.saveAlbumTrackCovers(editor.id, selectedAlbumTrackCovers) },
+            onAddTrack = { draft -> vm.addTrackToAlbum(editor.id, draft) },
             onClose = vm::closeAlbumCoverEditor
         )
     }
@@ -1380,13 +1381,15 @@ private fun AlbumCoverEditDialog(
     selectedCovers: Map<String, Uri>,
     onSelectCover: (String, Uri) -> Unit,
     onSave: () -> Unit,
+    onAddTrack: (AlbumTrackDraft) -> Unit,
     onClose: () -> Unit
 ) {
+    var showAddTrack by remember(editor.id) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onClose,
         title = {
             Column {
-                Text("Изменить обложки", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Редактировать альбом", color = Color.White, fontWeight = FontWeight.Bold)
                 Text(editor.title, color = Muted, fontSize = 12.sp)
             }
         },
@@ -1401,7 +1404,13 @@ private fun AlbumCoverEditDialog(
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop
                     )
                 }
-                Text("Индивидуальные обложки песен", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 13.dp, bottom = 7.dp))
+                Text("Треки альбома: ${editor.tracks.size}", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 13.dp, bottom = 7.dp))
+                OutlinedButton(onClick = { showAddTrack = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Добавить новую песню")
+                }
+                Text("Обложки песен", color = Ice, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp, bottom = 7.dp))
                 if (editor.tracks.isEmpty()) Text("В альбоме пока нет треков.", color = Muted)
                 editor.tracks.forEach { track ->
                     AlbumCoverEditTrackRow(
@@ -1416,6 +1425,54 @@ private fun AlbumCoverEditDialog(
         },
         confirmButton = {
             TextButton(onClick = onSave, enabled = selectedCovers.isNotEmpty()) { Text("Сохранить обложки", color = Ice) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Закрыть", color = Muted) } }
+    )
+    if (showAddTrack) {
+        AddAlbumTrackDialog(
+            onClose = { showAddTrack = false },
+            onPublish = { draft -> showAddTrack = false; onAddTrack(draft) }
+        )
+    }
+}
+
+@Composable
+private fun AddAlbumTrackDialog(onClose: () -> Unit, onPublish: (AlbumTrackDraft) -> Unit) {
+    var audio by remember { mutableStateOf<Uri?>(null) }
+    var cover by remember { mutableStateOf<Uri?>(null) }
+    var title by remember { mutableStateOf("") }
+    var lyrics by remember { mutableStateOf("") }
+    var original by remember { mutableStateOf("") }
+    var reupload by remember { mutableStateOf(false) }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { audio = it }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { cover = it }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Добавить песню в альбом", color = Color.White) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.AudioFile, null)
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (audio == null) "Выбрать MP3 / аудио" else "Аудиофайл выбран")
+                }
+                OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название песни") }, singleLine = true)
+                OutlinedTextField(lyrics, { lyrics = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Текст песни (необязательно)") }, minLines = 3)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Авторская", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.width(5.dp))
+                    Switch(checked = reupload, onCheckedChange = { reupload = it })
+                    Text("Перезалив", color = Color.White, fontSize = 12.sp)
+                }
+                if (reupload) OutlinedTextField(original, { original = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Оригинальный автор *") })
+                CoverPickerCard(cover = cover, onPick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = audio != null && title.isNotBlank() && (!reupload || original.isNotBlank()),
+                onClick = { onPublish(AlbumTrackDraft(title.trim(), audio!!, lyrics, reupload, original.takeIf { reupload }, cover)) }) {
+                Text("Добавить в альбом", color = Ice)
+            }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Отмена", color = Muted) } }
     )
