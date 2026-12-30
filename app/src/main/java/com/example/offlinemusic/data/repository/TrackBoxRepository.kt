@@ -318,6 +318,30 @@ class TrackBoxRepository(context: Context) {
         }
     }
 
+    suspend fun addTrackToAlbum(albumId: String, draft: AlbumTrackDraft, onProgress: (String) -> Unit = {}): Result<Unit> {
+        val temporaryFiles = mutableListOf<String>()
+        return runCatching {
+            require(albumId.matches(Regex("^[0-9a-f-]{36}$", RegexOption.IGNORE_CASE))) { "Некорректный ID альбома" }
+            require(draft.title.isNotBlank()) { "Укажи название песни" }
+            require(!draft.isCoverOrReupload || !draft.originalAuthorName.isNullOrBlank()) { "Для перезалива укажи имя оригинального автора" }
+            val token = sessionStore.session.first().cloudToken ?: error("Войди в облачный аккаунт заново")
+            onProgress("Подготовка новой песни...")
+            val audioFile = storage.copyAudio(draft.audioUri).also(temporaryFiles::add)
+            val coverFile = draft.coverUri?.let { storage.copyCover(it).also(temporaryFiles::add) }
+            onProgress("Загрузка аудио...")
+            val remoteAudio = withContext(Dispatchers.IO) { cloud.upload("tracks", File(audioFile), audioMime(File(audioFile)), token) }
+            val remoteCover = coverFile?.let {
+                onProgress("Загрузка обложки...")
+                withContext(Dispatchers.IO) { cloud.upload("covers", File(it), imageMime(File(it)), token) }
+            }
+            onProgress("Добавление песни в альбом...")
+            withContext(Dispatchers.IO) {
+                cloud.addAlbumTrack(albumId, draft.title.trim(), draft.lyrics, draft.isCoverOrReupload,
+                    draft.originalAuthorName?.trim()?.takeIf(String::isNotEmpty), remoteAudio, remoteCover, token)
+            }
+        }.also { temporaryFiles.forEach(storage::delete) }
+    }
+
     suspend fun updateAlbumCovers(albumId: String, updates: List<AlbumTrackCoverDraft>): Result<Unit> {
         val temporaryFiles = mutableListOf<String>()
         return runCatching {
