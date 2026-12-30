@@ -327,6 +327,12 @@ class TrackBoxCloudApi {
         )
     }
 
+    fun addAlbumTrack(albumId: String, title: String, lyrics: String?, isReupload: Boolean, originalAuthor: String?, audioPath: String, coverPath: String?, session: String) {
+        request("add_album_track", JSONObject().put("albumId", albumId).put("title", title)
+            .put("lyrics", lyrics).put("isReupload", isReupload).put("originalAuthor", originalAuthor)
+            .put("audioPath", audioPath).put("coverPath", coverPath), session)
+    }
+
     fun updateAlbumCovers(albumId: String, covers: Map<String, String>, session: String) {
         val items = JSONArray()
         covers.forEach { (songId, coverPath) ->
