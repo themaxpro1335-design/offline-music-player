@@ -338,6 +338,23 @@ class TrackBoxViewModel(application: Application) : AndroidViewModel(application
 
     fun closeAlbumCoverEditor() { _albumCoverEditor.value = null }
 
+    fun addTrackToAlbum(albumId: String, draft: AlbumTrackDraft) {
+        viewModelScope.launch {
+            if (_uploadProgress.value != null) return@launch
+            _uploadProgress.value = "Добавление песни в альбом..."
+            try {
+                repository.addTrackToAlbum(albumId, draft) { _uploadProgress.value = it }
+                    .onSuccess {
+                        _albumCoverEditor.value = null
+                        refreshCloudCatalog()
+                        loadMyPublications()
+                        _message.value = "Новая песня добавлена в альбом"
+                    }
+                    .onFailure { _message.value = it.message ?: "Не удалось добавить песню в альбом" }
+            } finally { _uploadProgress.value = null }
+        }
+    }
+
     fun saveAlbumTrackCovers(albumId: String, selectedCovers: Map<String, Uri>) {
         viewModelScope.launch {
             if (_uploadProgress.value != null) return@launch
